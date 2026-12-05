@@ -133,7 +133,7 @@ pub struct Installed {
     size: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn installed_addons(state: State<'_, AppState>, server: String) -> Result<Vec<Installed>, String> {
     let meta = state.server_meta(&server).ok_or_else(|| crate::tr("Nieznany serwer", "Unknown server"))?;
     let Some((_, _, folder)) = loader_profile(&meta.engine) else { return Ok(vec![]) };

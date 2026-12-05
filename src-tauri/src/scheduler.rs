@@ -99,12 +99,12 @@ pub fn spawn(app: AppHandle) {
     });
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_schedules(state: State<'_, AppState>, server: String) -> Vec<ScheduleRule> {
     state.with_data(|d| d.schedules.iter().filter(|s| s.server == server).cloned().collect())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn save_schedule(state: State<'_, AppState>, mut rule: ScheduleRule) -> Result<ScheduleRule, String> {
     if !["restart", "backup", "command"].contains(&rule.kind.as_str()) || !["interval", "daily"].contains(&rule.mode.as_str()) {
         return Err(crate::tr("Nieprawidłowa reguła", "Invalid rule"));
@@ -132,7 +132,7 @@ pub fn save_schedule(state: State<'_, AppState>, mut rule: ScheduleRule) -> Resu
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_schedule(state: State<'_, AppState>, id: String) -> Result<(), String> {
     state.mutate_data(|d| d.schedules.retain(|r| r.id != id))
 }

@@ -315,17 +315,17 @@ pub async fn send_command(app: AppHandle, name: String, command: String) -> Resu
     write_stdin(&app, &name, &command).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_status(state: State<'_, AppState>, name: String) -> StatusInfo {
     state.statuses.lock().unwrap().get(&name).cloned().unwrap_or_else(|| StatusInfo::offline(&name))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn all_statuses(state: State<'_, AppState>) -> Vec<StatusInfo> {
     state.statuses.lock().unwrap().values().cloned().collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn server_logs(state: State<'_, AppState>, name: String) -> Vec<LogLine> {
     state.logs.lock().unwrap().get(&name).map(|q| q.iter().cloned().collect()).unwrap_or_default()
 }

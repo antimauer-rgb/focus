@@ -26,6 +26,12 @@ macro_rules! src {
     };
 }
 
+macro_rules! core_src {
+    ($p:literal) => {
+        ($p, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/../plugins/BezrobocieCore/", $p)))
+    };
+}
+
 pub const PLUGINS: &[CustomPlugin] = &[CustomPlugin {
     id: "bezrobocie-zima",
     name: "BezrobocieZima",
@@ -65,6 +71,86 @@ pub const PLUGINS: &[CustomPlugin] = &[CustomPlugin {
         src!("java/pl/tonycertified/bezrobocie/Text.java"),
         src!("java/pl/tonycertified/bezrobocie/Tier.java"),
         src!("java/pl/tonycertified/bezrobocie/ZasilekCommand.java"),
+    ],
+}, CustomPlugin {
+    id: "bezrobocie-core",
+    name: "Bezrobocie.pl Core",
+    file: "BezrobocieCore",
+    version: "1.0.0",
+    target: "Purpur / Paper 1.21.11",
+    desc_pl: "Rdzeń serwera: rejestracja/logowanie z sesjami IP i auto-loginem premium (PacketEvents), spawn/warpy/domy/tpa, combatlog, wiadomości, skrzynki z animacją, rynek za minerały, mute/kick/ban, scoreboard, tablista i animowany MOTD.",
+    desc_en: "Server core: register/login with IP sessions and premium auto-login (PacketEvents), spawn/warps/homes/tpa, combat log, messaging, animated crates, mineral-priced market, mute/kick/ban, scoreboard, tab list and animated MOTD.",
+    features: &[
+        "Auth: BCrypt, sesje IP, blokada sesji, /premium z podwójnym potwierdzeniem w 15 s",
+        "Premium na offline-mode przez PacketEvents (weryfikacja Mojang + szyfrowanie)",
+        "SQLite lub MySQL (HikariCP), wszystkie zapytania asynchroniczne",
+        "Skrzynki z kluczami w PDC, animacja GUI i kolejka nagród przy pełnym EQ",
+        "Rynek za minerały: /wystaw 5 diamentów, wypłaty offline, ochrona pełnego EQ",
+        "Combatlog z bossbarem, animowany MOTD, scoreboard i tablista (PAPI + LuckPerms)",
+    ],
+    commands: &[
+        "/register, /login, /changepassword, /premium",
+        "/auth info|unregister|changepass|forcelogin|unpremium (admin)",
+        "/spawn, /warp, /home, /sethome, /tpa, /tpahere, /tpaccept",
+        "/msg, /r, /ignore, /socialspy",
+        "/crate claim|preview|give|set|remove",
+        "/rynek, /wystaw <cena> <waluta>, /rynek odbierz",
+        "/wb, /ec, /trash, /hat, /gm, /fly, /heal, /feed",
+        "/mute, /kick, /ban, /unban, /pomoc",
+    ],
+    jar: include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/resources/plugins/BezrobocieCore.jar")),
+    sources: &[
+        core_src!("pom.xml"),
+        core_src!("src/main/resources/broadcast.yml"),
+        core_src!("src/main/resources/config.yml"),
+        core_src!("src/main/resources/crates.yml"),
+        core_src!("src/main/resources/help.yml"),
+        core_src!("src/main/resources/market.yml"),
+        core_src!("src/main/resources/messages.yml"),
+        core_src!("src/main/resources/motd.yml"),
+        core_src!("src/main/resources/plugin.yml"),
+        core_src!("src/main/resources/scoreboard.yml"),
+        core_src!("src/main/java/pl/bezrobocie/core/BezrobocieCore.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/auth/PremiumHandler.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/AdminCommand.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/AuthAdminCommand.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/AuthCommands.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/BaseCommand.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/CrateCommand.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/HelpCommand.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/MarketCommands.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/MessageCommands.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/ModerationCommands.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/TeleportCommands.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/commands/UtilityCommands.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/database/Database.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/gui/Menu.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/gui/MenuAccess.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/AuthListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/ChatListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/CombatListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/CrateListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/GuiListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/MotdListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/listeners/PlayerListener.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/AuthManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/ChatManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/CombatManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/CrateManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/LocationManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/MarketManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/MessageManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/PunishmentManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/ScoreboardManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/TeleportManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/managers/TpaManager.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/models/Listing.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/models/Punishment.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/models/UserData.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/tasks/BroadcastTask.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/utils/Items.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/utils/Msg.java"),
+        core_src!("src/main/java/pl/bezrobocie/core/utils/TimeUtil.java"),
     ],
 }];
 
@@ -148,7 +234,7 @@ pub fn info_for(app: &AppHandle, p: &CustomPlugin, only_server: Option<&str>) ->
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn custom_plugins_list(app: AppHandle) -> Vec<CustomPluginInfo> {
     PLUGINS.iter().map(|p| info_for(&app, p, None)).collect()
 }
@@ -178,18 +264,19 @@ pub fn set_enabled(app: &AppHandle, server: &str, id: &str, enabled: bool) -> Re
     Ok(state_of(server, p).into())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn custom_plugin_set(app: AppHandle, server: String, id: String, enabled: bool) -> Result<String, String> {
     set_enabled(&app, &server, &id, enabled)
 }
 
 /// Writes the plugin's source code to Documents/Focus/custom-plugins/<name>/ and returns the folder.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn custom_plugin_export_source(id: String) -> Result<String, String> {
     let p = find(&id)?;
-    let root = focus_root().join("custom-plugins").join(p.name);
+    let root = focus_root().join("custom-plugins").join(p.file);
     for (rel, content) in p.sources {
-        let path = root.join("src").join("main").join(rel);
+        // Maven-style projects list paths from the project root (pom.xml, src/...).
+        let path = if rel.starts_with("src/") || rel.ends_with("pom.xml") { root.join(rel) } else { root.join("src").join("main").join(rel) };
         std::fs::create_dir_all(path.parent().unwrap()).map_err(|e| e.to_string())?;
         std::fs::write(&path, content).map_err(|e| e.to_string())?;
     }

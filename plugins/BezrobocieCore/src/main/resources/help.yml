@@ -1,0 +1,21 @@
+# /pomoc — strony pomocy (MiniMessage)
+pages:
+  - title: "Podstawy"
+    lines:
+      - "<white>/spawn</white> <dark_gray>—</dark_gray> <gray>teleport na spawn"
+      - "<white>/home [nazwa]</white> <dark_gray>—</dark_gray> <gray>teleport do domu"
+      - "<white>/sethome [nazwa]</white> <dark_gray>—</dark_gray> <gray>ustawienie domu"
+      - "<white>/warp [nazwa]</white> <dark_gray>—</dark_gray> <gray>lista i teleport na warpy"
+      - "<white>/tpa <gracz></white> <dark_gray>—</dark_gray> <gray>prośba o teleport"
+  - title: "Konto"
+    lines:
+      - "<white>/premium</white> <dark_gray>—</dark_gray> <gray>auto-logowanie kontem premium"
+      - "<white>/changepassword</white> <dark_gray>—</dark_gray> <gray>zmiana hasła"
+      - "<white>/msg <gracz> <tekst></white> <dark_gray>—</dark_gray> <gray>prywatna wiadomość"
+      - "<white>/ignore <gracz></white> <dark_gray>—</dark_gray> <gray>ignorowanie gracza"
+  - title: "Handel i skrzynki"
+    lines:
+      - "<white>/rynek</white> <dark_gray>—</dark_gray> <gray>rynek graczy"
+      - "<white>/wystaw <cena> <waluta></white> <dark_gray>—</dark_gray> <gray>np. /wystaw 5 diamentów"
+      - "<white>/rynek odbierz</white> <dark_gray>—</dark_gray> <gray>odbiór zarobków"
+      - "<white>/crate claim</white> <dark_gray>—</dark_gray> <gray>zaległe nagrody ze skrzynek"

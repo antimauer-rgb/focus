@@ -1,0 +1,26 @@
+# Scoreboard (sidebar) i tablista. Placeholdery: {player} {online} {max} {ping} {world} {x} {y} {z}
+# {kills} {deaths} {homes} {listings} {time} + wszystkie z PlaceholderAPI (jeśli zainstalowane).
+update-ticks: 20
+title-frames:
+  - "<bold><gradient:#38bdf8:#818cf8>BEZROBOCIE.PL</gradient></bold>"
+  - "<bold><gradient:#818cf8:#38bdf8>BEZROBOCIE.PL</gradient></bold>"
+lines:
+  - "<dark_gray><st>                    </st>"
+  - "<gray>Gracz: <white>{player}"
+  - "<gray>Ping: <white>{ping}ms"
+  - ""
+  - "<gray>Zabójstwa: <white>{kills}"
+  - "<gray>Śmierci: <white>{deaths}"
+  - ""
+  - "<gray>Online: <white>{online}<dark_gray>/</dark_gray>{max}"
+  - "<gray>Godzina: <white>{time}"
+  - "<dark_gray><st>                    </st>"
+  - "<gradient:#38bdf8:#818cf8>bezrobocie.pl"
+
+tablist:
+  header-frames:
+    - "\n<bold><gradient:#38bdf8:#818cf8>BEZROBOCIE.PL</gradient></bold>\n<gray>Survival 1.21.11\n"
+    - "\n<bold><gradient:#818cf8:#38bdf8>BEZROBOCIE.PL</gradient></bold>\n<gray>Survival 1.21.11\n"
+  footer: "\n<gray>Online: <white>{online}</white> • Ping: <white>{ping}ms</white>\n<dark_gray>discord.bezrobocie.pl\n"
+  # format nicku w tabliście, {prefix} z LuckPerms
+  name-format: "{prefix}<white>{player}"

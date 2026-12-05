@@ -9,6 +9,10 @@ import "@fontsource/jetbrains-mono/600.css";
 import "./index.css";
 import App from "./App";
 import { AppProvider } from "./store";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+
+// Log stray promise rejections instead of letting them wedge the UI.
+window.addEventListener("unhandledrejection", (e) => console.warn("[Focus] unhandled rejection:", e.reason));
 
 // Disable the default webview context menu (keeps the native-app feel) except in inputs.
 document.addEventListener("contextmenu", (e) => {
@@ -18,8 +22,10 @@ document.addEventListener("contextmenu", (e) => {
 
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
   <React.StrictMode>
-    <AppProvider>
-      <App />
-    </AppProvider>
+    <ErrorBoundary>
+      <AppProvider>
+        <App />
+      </AppProvider>
+    </ErrorBoundary>
   </React.StrictMode>,
 );

@@ -32,7 +32,26 @@ CLASSPATH = [
     (PAPER, "net.md-5", "bungeecord-chat", "1.21-R0.2-deprecated+build.21"),
 ]
 
-PLUGINS = ["BezrobocieZima"]
+CODEMC = "https://repo.codemc.io/repository/maven-releases"
+PAPI = "https://repo.extendedclip.com/releases"
+
+# Extra compile-only jars per plugin (provided at runtime by the server, other plugins or plugin.yml "libraries").
+EXTRA = {
+    "BezrobocieCore": [
+        (CODEMC, "com.github.retrooper", "packetevents-api", "2.14.0"),
+        (CODEMC, "com.github.retrooper", "packetevents-spigot", "2.14.0"),
+        (CENTRAL, "net.luckperms", "api", "5.5"),
+        (PAPI, "me.clip", "placeholderapi", "2.12.3"),
+        (CENTRAL, "com.zaxxer", "HikariCP", "6.3.0"),
+        (CENTRAL, "org.mindrot", "jbcrypt", "0.4"),
+        (CENTRAL, "com.google.code.gson", "gson", "2.11.0"),
+        (CENTRAL, "io.netty", "netty-transport", "4.1.118.Final"),
+        (CENTRAL, "io.netty", "netty-common", "4.1.118.Final"),
+        (CENTRAL, "io.netty", "netty-buffer", "4.1.118.Final"),
+    ],
+}
+
+PLUGINS = ["BezrobocieZima", "BezrobocieCore"]
 
 
 def fetch(url):
@@ -84,5 +103,8 @@ def build(name, cp):
 if __name__ == "__main__":
     print("Resolving compile classpath...")
     cp = [resolve(*d) for d in CLASSPATH]
+    only = sys.argv[1:]
     for p in PLUGINS:
-        build(p, cp)
+        if only and p not in only:
+            continue
+        build(p, cp + [resolve(*d) for d in EXTRA.get(p, [])])

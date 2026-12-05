@@ -1,0 +1,38 @@
+# Rynek oparty na minerałach — ceny w przedmiotach, nie w pieniądzach.
+max-price: 2304
+listing-expire-days: 7
+default-limit: 5
+broadcast-new-listings: false
+
+# waluta -> materiał + aliasy (polskie i angielskie)
+currencies:
+  DIAMOND:
+    name: "<aqua>Diament"
+    aliases: [diament, diamenty, diamentow, diamentów, dia, diax, diamond, diamonds]
+  EMERALD:
+    name: "<green>Szmaragd"
+    aliases: [szmaragd, szmaragdy, szmaragdow, szmaragdów, emerald, emeraldy, emeraldow, eme]
+  GOLD_INGOT:
+    name: "<gold>Sztabka złota"
+    aliases: [zloto, złoto, sztabka, sztabki, zlota, złota, gold]
+  IRON_INGOT:
+    name: "<white>Sztabka żelaza"
+    aliases: [zelazo, żelazo, zelaza, żelaza, iron, ajron]
+  NETHERITE_INGOT:
+    name: "<dark_gray>Sztabka netherytu"
+    aliases: [netheryt, netherite, netka, netki, neti]
+  LAPIS_LAZULI:
+    name: "<blue>Lazuryt"
+    aliases: [lapis, lazuryt, lazuryty]
+  REDSTONE:
+    name: "<red>Czerwony proszek"
+    aliases: [redstone, czerwien, czerwień]
+  COAL:
+    name: "<dark_gray>Węgiel"
+    aliases: [wegiel, węgiel, wegla, węgla, coal]
+  DIAMOND_BLOCK:
+    name: "<aqua>Blok diamentów"
+    aliases: [blokdiamentow, blokdia, diamondblock]
+
+# przedmioty, których nie można wystawić
+blocked-items: [BEDROCK, BARRIER, COMMAND_BLOCK, CHAIN_COMMAND_BLOCK, REPEATING_COMMAND_BLOCK, STRUCTURE_BLOCK, JIGSAW, DEBUG_STICK, LIGHT]

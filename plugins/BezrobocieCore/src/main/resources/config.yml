@@ -1,0 +1,80 @@
+# ============================================================
+#  Bezrobocie.pl Core — główna konfiguracja
+# ============================================================
+
+database:
+  # sqlite albo mysql
+  type: sqlite
+  sqlite-file: database.db
+  mysql:
+    host: localhost
+    port: 3306
+    database: bezrobocie
+    user: root
+    password: ""
+    params: "useSSL=false&characterEncoding=utf8"
+  pool-size: 8
+
+auth:
+  # czas na zalogowanie/rejestrację (sekundy)
+  timeout: 60
+  max-attempts: 5
+  min-password-length: 6
+  max-password-length: 64
+  # gracz z tym samym IP nie musi logować się ponownie przez X minut (0 = wyłączone)
+  session-minutes: 30
+  # nie pozwól wejść drugiemu graczowi z nickiem, który już jest online
+  session-lock: true
+  # czas na potwierdzenie /premium
+  premium-confirm-seconds: 15
+  # komendy dozwolone przed zalogowaniem
+  allowed-commands: [login, l, zaloguj, register, reg, zarejestruj]
+  # ślepota i spowolnienie przed zalogowaniem
+  blind-unauthenticated: true
+  # teleportuj niezalogowanych na spawn (ukrywa pozycję)
+  teleport-unauthenticated-to-spawn: true
+  bcrypt-rounds: 10
+
+teleport:
+  # odliczanie przed teleportem (sekundy); bezrobocie.teleport.bypass pomija
+  delay: 5
+  cancel-on-move: true
+  cancel-on-damage: true
+  tpa-expire-seconds: 60
+
+combat:
+  enabled: true
+  duration: 20
+  # komendy dozwolone podczas walki
+  allowed-commands: [msg, r, tell, w, m, pomoc]
+  kill-on-logout: true
+  bossbar: true
+  disable-fly: true
+
+chat:
+  # format czatu (MiniMessage). {prefix} {suffix} {player} {message}
+  format: "{prefix}<white>{player}</white><dark_gray> » </dark_gray><gray>{message}"
+  # minimalny odstęp między wiadomościami (ms), bezrobocie.chat.bypass pomija
+  cooldown-ms: 1500
+  block-repeated: true
+
+homes:
+  default-limit: 1
+  max-limit-check: 50
+
+market:
+  # pozostałe ustawienia w market.yml
+  enabled: true
+
+broadcast:
+  enabled: true
+
+scoreboard:
+  enabled: true
+
+tablist:
+  enabled: true
+  update-ticks: 20
+
+motd:
+  enabled: true

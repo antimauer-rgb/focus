@@ -4,6 +4,7 @@ import { api, errMsg, type Profile, type Progress, type RemoteServer, type Serve
 import { L, setLang } from "./lib/i18n";
 import { configureSound, play } from "./hooks/useSound";
 
+export type Section = "servers" | "launcher";
 export type View = "server" | "engines" | "custom" | "files" | "backups" | "sftp" | "schedules";
 
 export interface Toast {
@@ -32,6 +33,8 @@ interface Ctx {
   focusRoot: string;
   view: View;
   setView: (v: View) => void;
+  section: Section;
+  setSection: (s: Section) => void;
   drawerOpen: boolean;
   setDrawerOpen: (b: boolean) => void;
   wizardOpen: boolean;
@@ -63,6 +66,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [totalRamMb, setTotalRam] = useState(8192);
   const [focusRoot, setFocusRoot] = useState("");
   const [view, setView] = useState<View>("server");
+  const [section, setSectionState] = useState<Section>(() => (localStorage.getItem("focus.section") === "launcher" ? "launcher" : "servers"));
+  const setSection = useCallback((s: Section) => {
+    localStorage.setItem("focus.section", s);
+    setSectionState(s);
+  }, []);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [remotes, setRemotes] = useState<RemoteServer[]>([]);
@@ -175,7 +183,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const value: Ctx = {
     ready, profile, setProfile, settings, updateSettings, servers, refreshServers, active, setActive, statuses, statusOf,
-    progress, toast, toasts, dismissToast, totalRamMb, focusRoot, view, setView, drawerOpen, setDrawerOpen, wizardOpen, setWizardOpen,
+    progress, toast, toasts, dismissToast, totalRamMb, focusRoot, view, setView, section, setSection, drawerOpen, setDrawerOpen, wizardOpen, setWizardOpen,
     perf: settings.performanceMode,
     remotes, refreshRemotes, activeRemote, setActiveRemote: setActiveRemoteId,
   };

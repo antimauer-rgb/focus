@@ -1,19 +1,21 @@
-//! Built-in Minecraft client launcher: vanilla + Fabric + Sodium + Iris + shaderpacks,
-//! auto-joining the active local server.
+//! Built-in Minecraft launcher: per-instance vanilla / Fabric / Quilt / Forge / NeoForge,
+//! Focus Client mod, performance pack (Sodium + Iris + shaders), live game console.
 
 use crate::engines::http;
+use crate::instances::{self, Instance};
 use crate::{focus_root, kill_tree, tr, AppState, CREATE_NO_WINDOW};
 use futures_util::StreamExt;
 use serde::Serialize;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tokio::io::{AsyncBufReadExt, BufReader};
 
-const MODS: &[(&str, &str)] = &[("fabric-api", "Fabric API"), ("sodium", "Sodium"), ("iris", "Iris")];
+const PERF_MODS: &[(&str, &str)] = &[("fabric-api", "Fabric API"), ("sodium", "Sodium"), ("iris", "Iris")];
 /// Shaderpacks (first one = enabled by default; lightest first for weak PCs).
 const SHADERS: &[(&str, &str)] = &[
     ("makeup-ultra-fast-shaders", "MakeUp Ultra Fast"),
@@ -26,8 +28,7 @@ const SHADERS: &[(&str, &str)] = &[
     ("photon-shader", "Photon"),
     ("bliss-shader", "Bliss"),
 ];
-/// Vanilla-compatible resource packs (no OptiFine/CIT needed). Order = priority (last wins).
-/// `true` = enabled on first launch.
+/// Vanilla-compatible resource packs. Order = priority (last wins). `true` = enabled on first launch.
 const RESOURCE_PACKS: &[(&str, &str, bool)] = &[
     ("faithful-32x", "Faithful 32x", true),
     ("simple-grass-flowers", "Simple Grass Flowers", false),
@@ -42,12 +43,22 @@ const RESOURCE_PACKS: &[(&str, &str, bool)] = &[
 ];
 /// Bump to re-apply the Focus game-settings preset once on existing instances.
 const OPTIONS_PRESET: u32 = 1;
+/// Minecraft versions the embedded Focus Client mod is built for.
+pub const FOCUS_CLIENT_VERSIONS: &[&str] = &["1.21.11"];
+static FOCUS_CLIENT_JAR: &[u8] = include_bytes!("../resources/mods/focus-client.jar");
+const LOG_CAP: usize = 4000;
 
 #[derive(Default)]
 pub struct ClientRuntime {
     pub pid: Option<u32>,
     pub busy: bool,
     pub version: Option<String>,
+    pub instance: Option<String>,
+    pub started: Option<i64>,
+    pub logs: VecDeque<McLog>,
+    /// Chat lines / commands typed in the Focus console, picked up by the Focus Client mod.
+    pub outbox: Vec<String>,
+    pub mod_connected: bool,
 }
 
 #[derive(Serialize, Clone, Default)]
@@ -59,25 +70,58 @@ pub struct ClientState {
     pub done: u64,
     pub total: u64,
     pub version: Option<String>,
+    pub instance: Option<String>,
+    pub instance_name: Option<String>,
+    pub loader: Option<String>,
     pub error: Option<String>,
     pub mods: Vec<String>,
     pub shaders: Vec<String>,
     pub packs: Vec<String>,
+    /// The game window is up (main menu loaded).
+    pub ready: bool,
+}
+
+#[derive(Serialize, Clone)]
+#[serde(rename_all = "camelCase")]
+pub struct McLog {
+    pub ts: i64,
+    pub line: String,
+    /// info | warn | error | chat | focus
+    pub level: String,
 }
 
 fn emit(app: &AppHandle, s: ClientState) {
     let _ = app.emit("client-state", s);
 }
 
-fn stage(app: &AppHandle, version: &str, stage: String, done: u64, total: u64) {
-    emit(app, ClientState { state: "preparing".into(), stage, done, total, version: Some(version.into()), ..Default::default() });
+struct Ctx {
+    app: AppHandle,
+    inst: Instance,
+}
+impl Ctx {
+    fn stage(&self, stage: String, done: u64, total: u64) {
+        emit(
+            &self.app,
+            ClientState {
+                state: "preparing".into(),
+                stage,
+                done,
+                total,
+                version: Some(self.inst.mc_version.clone()),
+                instance: Some(self.inst.id.clone()),
+                instance_name: Some(self.inst.name.clone()),
+                loader: Some(self.inst.loader.clone()),
+                ..Default::default()
+            },
+        );
+    }
 }
 
 pub fn mc_root() -> PathBuf {
     focus_root().join("minecraft")
 }
 
-async fn get_json(url: &str) -> Result<Value, String> {
+pub async fn get_json(url: &str) -> Result<Value, String> {
     let r = http().get(url).send().await.map_err(|e| format!("{}: {e}", tr("Błąd sieci", "Network error")))?;
     if !r.status().is_success() {
         return Err(format!("{url} → HTTP {}", r.status()));
@@ -85,12 +129,19 @@ async fn get_json(url: &str) -> Result<Value, String> {
     r.json().await.map_err(|e| e.to_string())
 }
 
+pub fn client() -> Result<reqwest::Client, String> {
+    reqwest::Client::builder().user_agent(crate::USER_AGENT).connect_timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())
+}
+
 /// Downloads `url` to `path` unless it already exists with the expected size.
-async fn fetch(client: &reqwest::Client, url: &str, path: &Path, size: Option<u64>) -> Result<(), String> {
+pub async fn fetch(client: &reqwest::Client, url: &str, path: &Path, size: Option<u64>) -> Result<(), String> {
     if let Ok(md) = tokio::fs::metadata(path).await {
         if size.map(|s| s == md.len()).unwrap_or(md.len() > 0) {
             return Ok(());
         }
+    }
+    if url.is_empty() {
+        return Err(format!("{}: {}", path.display(), tr("brak pliku", "missing file")));
     }
     if let Some(p) = path.parent() {
         tokio::fs::create_dir_all(p).await.map_err(|e| e.to_string())?;
@@ -167,15 +218,19 @@ fn collect_args(list: Option<&Value>, features: &HashMap<&str, bool>) -> Vec<Str
     out
 }
 
-/// "group:artifact:version[:classifier]" → relative maven path.
+/// "group:artifact:version[:classifier][@ext]" → relative maven path.
 fn maven_path(name: &str) -> Option<String> {
+    let (name, ext) = match name.split_once('@') {
+        Some((n, e)) => (n, e),
+        None => (name, "jar"),
+    };
     let parts: Vec<&str> = name.split(':').collect();
     if parts.len() < 3 {
         return None;
     }
     let (g, a, v) = (parts[0].replace('.', "/"), parts[1], parts[2]);
     let classifier = parts.get(3).map(|c| format!("-{c}")).unwrap_or_default();
-    Some(format!("{g}/{a}/{v}/{a}-{v}{classifier}.jar"))
+    Some(format!("{g}/{a}/{v}/{a}-{v}{classifier}.{ext}"))
 }
 
 /// group:artifact[:classifier] (version stripped) for de-duplication.
@@ -196,7 +251,44 @@ struct Lib {
     extract: bool,
 }
 
-async fn install_modrinth(client: &reqwest::Client, slug: &str, loaders: &[&str], game: Option<&str>, dir: &Path) -> Result<String, String> {
+/// Adds the libraries of a version JSON (vanilla, Fabric, Quilt, Forge, NeoForge). Later calls win.
+fn add_libs(libs: &mut Vec<Lib>, list: Option<&Value>, lib_dir: &Path, default_base: &str) {
+    let no_features = HashMap::new();
+    for l in list.and_then(|l| l.as_array()).into_iter().flatten() {
+        if !rules_allow(l.get("rules"), &no_features) {
+            continue;
+        }
+        let Some(name) = l["name"].as_str() else { continue };
+        if name.contains("natives-windows-arm64") || name.ends_with("natives-windows-x86") {
+            continue;
+        }
+        let key = lib_key(name);
+        if let Some(art) = l.pointer("/downloads/artifact") {
+            let path = art["path"].as_str().map(String::from).or_else(|| maven_path(name));
+            if let Some(p) = path {
+                libs.retain(|x| x.key != key);
+                libs.push(Lib { key: key.clone(), path: lib_dir.join(&p), url: art["url"].as_str().unwrap_or_default().to_string(), size: art["size"].as_u64(), extract: false });
+            }
+        } else if l.get("natives").is_none() {
+            if let Some(p) = maven_path(name) {
+                let base = l["url"].as_str().unwrap_or(default_base);
+                libs.retain(|x| x.key != key);
+                libs.push(Lib { key: key.clone(), path: lib_dir.join(&p), url: format!("{}/{}", base.trim_end_matches('/'), p), size: l["size"].as_u64(), extract: false });
+            }
+        }
+        // Legacy natives (pre-1.19): classifier jars that must be extracted.
+        if let Some(classifier) = l.pointer("/natives/windows").and_then(|v| v.as_str()) {
+            let classifier = classifier.replace("${arch}", "64");
+            if let Some(nat) = l.pointer(&format!("/downloads/classifiers/{classifier}")) {
+                if let (Some(p), Some(u)) = (nat["path"].as_str(), nat["url"].as_str()) {
+                    libs.push(Lib { key: format!("{key}:{classifier}"), path: lib_dir.join(p), url: u.into(), size: nat["size"].as_u64(), extract: true });
+                }
+            }
+        }
+    }
+}
+
+pub async fn install_modrinth(client: &reqwest::Client, slug: &str, loaders: &[&str], game: Option<&str>, dir: &Path) -> Result<String, String> {
     install_modrinth_as(client, slug, loaders, game, dir, None).await
 }
 
@@ -222,7 +314,7 @@ async fn install_modrinth_as(client: &reqwest::Client, slug: &str, loaders: &[&s
     Ok(name)
 }
 
-fn urlenc(s: &str) -> String {
+pub fn urlenc(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => (b as char).to_string(),
@@ -231,29 +323,137 @@ fn urlenc(s: &str) -> String {
         .collect()
 }
 
-fn offline_safe_name(s: &str) -> String {
+pub fn offline_safe_name(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '.' || *c == '-').collect()
 }
 
-async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String> {
-    let state = app.state::<AppState>();
-    let meta = state.server_meta(&server).ok_or_else(|| tr("Nieznany serwer", "Unknown server"))?;
-    let version = meta.mc_version.clone();
-    let profile_id = state.with_data(|d| d.last_profile.clone()).ok_or_else(|| tr("Najpierw się zaloguj", "Sign in first"))?;
-    let settings = state.settings();
+/// Offline-mode UUID (same idea as vanilla: name-based, deterministic).
+fn offline_uuid(name: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let h = Sha256::digest(format!("OfflinePlayer:{name}").as_bytes());
+    let mut b = [0u8; 16];
+    b.copy_from_slice(&h[..16]);
+    b[6] = (b[6] & 0x0f) | 0x30;
+    b[8] = (b[8] & 0x3f) | 0x80;
+    hex::encode(b)
+}
 
-    stage(&app, &version, tr("Logowanie do konta Microsoft…", "Signing in to Microsoft…"), 0, 0);
-    let (player, uuid, token) = crate::msauth::fresh_session(&app, &profile_id).await?;
+/// Resolves the mod-loader version JSON (child of the vanilla version) — downloads
+/// Fabric/Quilt profiles or runs the Forge/NeoForge installer once.
+async fn loader_profile(ctx: &Ctx, java: &Path) -> Result<Option<Value>, String> {
+    let inst = &ctx.inst;
+    let mc = &inst.mc_version;
+    match inst.loader.as_str() {
+        "fabric" | "quilt" => {
+            let quilt = inst.loader == "quilt";
+            ctx.stage(tr(if quilt { "Przygotowuję Quilt…" } else { "Przygotowuję Fabric…" }, if quilt { "Preparing Quilt…" } else { "Preparing Fabric…" }), 0, 0);
+            let lv = match &inst.loader_version {
+                Some(v) if !v.is_empty() => v.clone(),
+                _ => instances::loader_versions_raw(&inst.loader, mc).await?.into_iter().next().ok_or_else(|| tr("Brak wersji loadera dla tej wersji gry", "No loader version for this game version"))?,
+            };
+            let url = if quilt {
+                format!("https://meta.quiltmc.org/v3/versions/loader/{mc}/{lv}/profile/json")
+            } else {
+                format!("https://meta.fabricmc.net/v2/versions/loader/{mc}/{lv}/profile/json")
+            };
+            Ok(Some(get_json(&url).await?))
+        }
+        "forge" | "neoforge" => {
+            let neo = inst.loader == "neoforge";
+            let lv = match &inst.loader_version {
+                Some(v) if !v.is_empty() => v.clone(),
+                _ => instances::loader_versions_raw(&inst.loader, mc).await?.into_iter().next().ok_or_else(|| tr("Brak wersji loadera dla tej wersji gry", "No loader version for this game version"))?,
+            };
+            let root = mc_root();
+            let cache = root.join("loaders").join(format!("{}-{lv}.json", inst.loader));
+            if let Ok(s) = tokio::fs::read_to_string(&cache).await {
+                if let Ok(v) = serde_json::from_str::<Value>(&s) {
+                    let id = v["id"].as_str().unwrap_or_default();
+                    if root.join("versions").join(id).join(format!("{id}.json")).exists() {
+                        return Ok(Some(v));
+                    }
+                }
+            }
+            let name = if neo { "NeoForge" } else { "Forge" };
+            ctx.stage(format!("{} {name} {lv}…", tr("Instaluję", "Installing")), 0, 0);
+            let url = if neo {
+                format!("https://maven.neoforged.net/releases/net/neoforged/neoforge/{lv}/neoforge-{lv}-installer.jar")
+            } else {
+                format!("https://maven.minecraftforge.net/net/minecraftforge/forge/{lv}/forge-{lv}-installer.jar")
+            };
+            let installer = root.join("loaders").join(format!("{}-{lv}-installer.jar", inst.loader));
+            fetch(&client()?, &url, &installer, None).await?;
+            // The installer expects an official-launcher layout.
+            let profiles = root.join("launcher_profiles.json");
+            if !profiles.exists() {
+                let _ = tokio::fs::write(&profiles, r#"{"profiles":{},"selectedProfile":"","clientToken":"focus"}"#).await;
+            }
+            // Read the version id the installer will create.
+            let inst_jar = installer.clone();
+            let version_json: Value = tokio::task::spawn_blocking(move || -> Result<Value, String> {
+                let f = std::fs::File::open(&inst_jar).map_err(|e| e.to_string())?;
+                let mut z = zip::ZipArchive::new(f).map_err(|e| e.to_string())?;
+                let mut e = z.by_name("version.json").map_err(|e| e.to_string())?;
+                let mut s = String::new();
+                std::io::Read::read_to_string(&mut e, &mut s).map_err(|e| e.to_string())?;
+                serde_json::from_str(&s).map_err(|e| e.to_string())
+            })
+            .await
+            .map_err(|e| e.to_string())??;
+            let id = version_json["id"].as_str().ok_or("installer: no id")?.to_string();
+            ctx.stage(tr(&format!("{name}: przetwarzam pliki gry (to potrwa chwilę)…"), &format!("{name}: processing game files (takes a while)…")), 0, 0);
+            let mut cmd = tokio::process::Command::new(java);
+            cmd.arg("-jar").arg(&installer).arg("--installClient").arg(&root).current_dir(root.join("loaders")).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+            #[cfg(windows)]
+            cmd.creation_flags(CREATE_NO_WINDOW);
+            let out = cmd.output().await.map_err(|e| e.to_string())?;
+            let vfile = root.join("versions").join(&id).join(format!("{id}.json"));
+            if !vfile.exists() {
+                let tail: String = String::from_utf8_lossy(&out.stdout).lines().rev().take(6).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("\n");
+                return Err(tr(&format!("Instalator {name} nie powiódł się:\n{tail}"), &format!("{name} installer failed:\n{tail}")));
+            }
+            let v: Value = serde_json::from_str(&tokio::fs::read_to_string(&vfile).await.map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+            let _ = tokio::fs::write(&cache, v.to_string()).await;
+            Ok(Some(v))
+        }
+        _ => Ok(None),
+    }
+}
+
+/// Session for the active launcher account: Microsoft (premium) or offline.
+async fn session(app: &AppHandle) -> Result<(String, String, String, &'static str), String> {
+    let state = app.state::<AppState>();
+    let profile_id = state.with_data(|d| d.last_profile.clone()).ok_or_else(|| tr("Najpierw się zaloguj", "Sign in first"))?;
+    let profile = state.with_data(|d| d.profiles.iter().find(|p| p.id == profile_id).cloned()).ok_or_else(|| tr("Nie znaleziono profilu", "Profile not found"))?;
+    if profile.microsoft.is_some() {
+        let (n, u, t) = crate::msauth::fresh_session(app, &profile_id).await?;
+        Ok((n, u, t, "msa"))
+    } else {
+        let name: String = profile.username.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(16).collect();
+        let name = if name.len() < 3 { "FocusPlayer".to_string() } else { name };
+        Ok((name.clone(), offline_uuid(&name), "0".into(), "legacy"))
+    }
+}
+
+async fn prepare_and_launch(app: AppHandle, inst: Instance, join: Option<String>) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let settings = state.settings();
+    let ls = state.with_data(|d| d.launcher.clone());
+    let version = inst.mc_version.clone();
+    let ctx = Ctx { app: app.clone(), inst: inst.clone() };
+
+    ctx.stage(tr("Logowanie do konta…", "Signing in…"), 0, 0);
+    let (player, uuid, token, user_type) = session(&app).await?;
 
     let root = mc_root();
-    let instance = focus_root().join("instances").join(format!("{}-fabric", offline_safe_name(&version)));
-    for d in ["mods", "shaderpacks", "config", "logs"] {
+    let instance = instances::instance_dir(&inst.id);
+    for d in ["mods", "shaderpacks", "resourcepacks", "config", "logs", "screenshots", "saves"] {
         tokio::fs::create_dir_all(instance.join(d)).await.map_err(|e| e.to_string())?;
     }
-    let client = reqwest::Client::builder().user_agent(crate::USER_AGENT).connect_timeout(std::time::Duration::from_secs(15)).build().map_err(|e| e.to_string())?;
+    let client = client()?;
 
     // 1) Version metadata
-    stage(&app, &version, tr("Pobieram dane wersji…", "Fetching version metadata…"), 0, 0);
+    ctx.stage(tr("Pobieram dane wersji…", "Fetching version metadata…"), 0, 0);
     let manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").await?;
     let vurl = manifest["versions"].as_array().and_then(|a| a.iter().find(|x| x["id"] == version.as_str())).and_then(|x| x["url"].as_str()).ok_or_else(|| tr("Nieznana wersja Minecrafta", "Unknown Minecraft version"))?.to_string();
     let vjson = get_json(&vurl).await?;
@@ -263,56 +463,31 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
 
     // 2) Java
     let java_major = vjson.pointer("/javaVersion/majorVersion").and_then(|v| v.as_u64()).unwrap_or(17) as u32;
-    stage(&app, &version, format!("Java {java_major}…"), 0, 0);
-    let java = crate::java::ensure_java(&app, java_major).await?;
+    let java = match inst.java_path.as_ref().filter(|p| !p.is_empty() && Path::new(p).exists()) {
+        Some(p) => PathBuf::from(p),
+        None => {
+            ctx.stage(format!("Java {java_major}…"), 0, 0);
+            crate::java::ensure_java(&app, java_major).await?
+        }
+    };
     let javaw = java.with_file_name("javaw.exe");
-    let java_exec = if javaw.exists() { javaw } else { java };
+    let java_exec = if javaw.exists() { javaw } else { java.clone() };
 
-    // 3) Fabric loader profile (optional — falls back to vanilla)
-    stage(&app, &version, tr("Przygotowuję Fabric…", "Preparing Fabric…"), 0, 0);
-    let fabric: Option<Value> = async {
-        let loaders = get_json(&format!("https://meta.fabricmc.net/v2/versions/loader/{version}")).await.ok()?;
-        let loader = loaders.as_array()?.iter().find(|x| x.pointer("/loader/stable").and_then(|s| s.as_bool()).unwrap_or(false)).or(loaders.as_array()?.first())?.pointer("/loader/version")?.as_str()?.to_string();
-        get_json(&format!("https://meta.fabricmc.net/v2/versions/loader/{version}/{loader}/profile/json")).await.ok()
-    }
-    .await;
+    // 3) Mod loader
+    let child = loader_profile(&ctx, &java).await?;
 
-    // 4) Libraries
+    // 4) Libraries (vanilla, then loader — loader wins on conflicts)
     let lib_dir = root.join("libraries");
     let mut libs: Vec<Lib> = vec![];
-    let no_features = HashMap::new();
-    for l in vjson["libraries"].as_array().into_iter().flatten() {
-        if !rules_allow(l.get("rules"), &no_features) {
-            continue;
-        }
-        let name = l["name"].as_str().unwrap_or_default();
-        if name.contains("natives-windows-arm64") || name.ends_with("natives-windows-x86") {
-            continue;
-        }
-        if let Some(art) = l.pointer("/downloads/artifact") {
-            if let (Some(p), Some(u)) = (art["path"].as_str(), art["url"].as_str()) {
-                libs.push(Lib { key: lib_key(name), path: lib_dir.join(p), url: u.into(), size: art["size"].as_u64(), extract: false });
-            }
-        }
-        // Legacy natives (pre-1.19): classifier jars that must be extracted.
-        if let Some(classifier) = l.pointer("/natives/windows").and_then(|v| v.as_str()) {
-            let classifier = classifier.replace("${arch}", "64");
-            if let Some(nat) = l.pointer(&format!("/downloads/classifiers/{classifier}")) {
-                if let (Some(p), Some(u)) = (nat["path"].as_str(), nat["url"].as_str()) {
-                    libs.push(Lib { key: format!("{}:{classifier}", lib_key(name)), path: lib_dir.join(p), url: u.into(), size: nat["size"].as_u64(), extract: true });
-                }
-            }
-        }
-    }
-    if let Some(f) = &fabric {
-        for l in f["libraries"].as_array().into_iter().flatten() {
-            let Some(name) = l["name"].as_str() else { continue };
-            let Some(path) = maven_path(name) else { continue };
-            let base = l["url"].as_str().unwrap_or("https://maven.fabricmc.net/");
-            let key = lib_key(name);
-            libs.retain(|x| x.key != key); // Fabric wins (e.g. newer ASM)
-            libs.push(Lib { key, path: lib_dir.join(&path), url: format!("{}{}", base.trim_end_matches('/').to_string() + "/", path), size: l["size"].as_u64(), extract: false });
-        }
+    add_libs(&mut libs, vjson.get("libraries"), &lib_dir, "https://libraries.minecraft.net/");
+    if let Some(c) = &child {
+        let base = match inst.loader.as_str() {
+            "quilt" => "https://maven.quiltmc.org/repository/release/",
+            "forge" => "https://maven.minecraftforge.net/",
+            "neoforge" => "https://maven.neoforged.net/releases/",
+            _ => "https://maven.fabricmc.net/",
+        };
+        add_libs(&mut libs, c.get("libraries"), &lib_dir, base);
     }
     let client_jar = vdir.join(format!("{version}.jar"));
     let client_url = vjson.pointer("/downloads/client/url").and_then(|v| v.as_str()).ok_or("no client jar")?.to_string();
@@ -344,14 +519,13 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
     let results: Vec<Result<(), String>> = futures_util::stream::iter(jobs.into_iter().map(|(url, path, size)| {
         let client = client.clone();
         let counter = counter.clone();
-        let app = app.clone();
-        let version = version.clone();
         let label = label.clone();
+        let ctx = &ctx;
         async move {
             let r = fetch(&client, &url, &path, size).await;
             let n = counter.fetch_add(1, Ordering::SeqCst) as u64 + 1;
             if n % 40 == 0 || n == total {
-                stage(&app, &version, label, n, total);
+                ctx.stage(label, n, total);
             }
             r
         }
@@ -393,34 +567,59 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
         .map_err(|e| e.to_string())?;
     }
 
-    // 8) Mods + shaderpacks
+    // 8) Managed content: Focus Client, performance pack, shaders, resource packs
+    let fabricish = inst.loader == "fabric" || inst.loader == "quilt";
+    let mods_dir = instance.join("mods");
     let mut mod_names = vec![];
-    let mut shader_files = vec![];
-    if fabric.is_some() {
-        stage(&app, &version, tr("Instaluję Sodium, Iris i Fabric API…", "Installing Sodium, Iris and Fabric API…"), 0, 0);
-        let mods_dir = instance.join("mods");
-        let mut keep = HashSet::new();
-        for (slug, title) in MODS {
-            match install_modrinth(&client, slug, &["fabric"], Some(&version), &mods_dir).await {
+    let mut shader_files: Vec<(String, String)> = vec![];
+    let mut packs: Vec<(String, String, bool)> = vec![];
+    let focus_mod = fabricish && inst.focus_client && FOCUS_CLIENT_VERSIONS.contains(&version.as_str()) && FOCUS_CLIENT_JAR.len() > 1024;
+    let focus_path = mods_dir.join("focus-client.jar");
+    if focus_mod {
+        tokio::fs::write(&focus_path, FOCUS_CLIENT_JAR).await.map_err(|e| e.to_string())?;
+        mod_names.push("Focus Client".to_string());
+    } else if focus_path.exists() {
+        let _ = tokio::fs::remove_file(&focus_path).await;
+    }
+    let mut wanted: Vec<(&str, &str)> = vec![];
+    if fabricish && (inst.perf_pack || focus_mod) {
+        wanted.push(PERF_MODS[0]);
+    }
+    if fabricish && inst.perf_pack {
+        wanted.extend(&PERF_MODS[1..]);
+    }
+    if !wanted.is_empty() {
+        ctx.stage(tr("Instaluję mody Focus…", "Installing Focus mods…"), 0, 0);
+        let loader: &str = if inst.loader == "quilt" { "quilt" } else { "fabric" };
+        for (slug, title) in wanted {
+            let r = match install_modrinth(&client, slug, &[loader], Some(&version), &mods_dir).await {
+                Ok(f) => Ok(f),
+                Err(_) if loader == "quilt" => install_modrinth(&client, slug, &["fabric"], Some(&version), &mods_dir).await,
+                Err(e) => Err(e),
+            };
+            match r {
                 Ok(file) => {
-                    keep.insert(file);
+                    // Remove outdated copies of this managed mod.
+                    let prefix = match *slug {
+                        "sodium" => "sodium-",
+                        "iris" => "iris-",
+                        _ => "fabric-api-",
+                    };
+                    if let Ok(mut rd) = tokio::fs::read_dir(&mods_dir).await {
+                        while let Ok(Some(e)) = rd.next_entry().await {
+                            let n = e.file_name().to_string_lossy().to_string();
+                            if n.to_lowercase().starts_with(prefix) && n != file && n.ends_with(".jar") {
+                                let _ = tokio::fs::remove_file(e.path()).await;
+                            }
+                        }
+                    }
                     mod_names.push(title.to_string());
                 }
-                Err(e) => crate::server_process::system_log(&app, &server, format!("⚠ {title}: {e}")),
+                Err(e) => push_log(&app, format!("⚠ {title}: {e}"), "warn").await,
             }
         }
-        // Remove outdated copies of the managed mods (other user mods are left alone).
-        if let Ok(mut rd) = tokio::fs::read_dir(&mods_dir).await {
-            while let Ok(Some(e)) = rd.next_entry().await {
-                let n = e.file_name().to_string_lossy().to_lowercase();
-                let managed = n.starts_with("sodium-fabric") || n.starts_with("iris-fabric") || n.starts_with("fabric-api-");
-                if managed && !keep.contains(&e.file_name().to_string_lossy().to_string()) {
-                    let _ = tokio::fs::remove_file(e.path()).await;
-                }
-            }
-        }
-        if mod_names.iter().any(|m| m == "Iris") {
-            stage(&app, &version, tr("Pobieram shaderpacki…", "Downloading shaderpacks…"), 0, SHADERS.len() as u64);
+        if inst.perf_pack && mod_names.iter().any(|m| m == "Iris") {
+            ctx.stage(tr("Pobieram shaderpacki…", "Downloading shaderpacks…"), 0, SHADERS.len() as u64);
             let dir = instance.join("shaderpacks");
             let jobs = SHADERS.iter().map(|(slug, title)| {
                 let (client, dir) = (client.clone(), dir.clone());
@@ -435,31 +634,34 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
             }
         }
     }
-    // Resource packs (texture packs) — try the exact game version first, then any version.
-    stage(&app, &version, tr("Pobieram paczki tekstur…", "Downloading resource packs…"), 0, RESOURCE_PACKS.len() as u64);
-    let rp_dir = instance.join("resourcepacks");
-    let jobs = RESOURCE_PACKS.iter().map(|(slug, title, on)| {
-        let (client, dir, version) = (client.clone(), rp_dir.clone(), version.clone());
-        async move {
-            let fixed = format!("focus-{slug}.zip");
-            let ok = match install_modrinth_as(&client, slug, &["minecraft"], Some(&version), &dir, Some(&fixed)).await {
-                Ok(_) => true,
-                Err(_) => install_modrinth_as(&client, slug, &["minecraft"], None, &dir, Some(&fixed)).await.is_ok(),
-            };
-            ok.then(|| (title.to_string(), fixed, *on))
-        }
-    });
-    let packs: Vec<(String, String, bool)> = futures_util::future::join_all(jobs).await.into_iter().flatten().collect();
+    if inst.perf_pack {
+        ctx.stage(tr("Pobieram paczki tekstur…", "Downloading resource packs…"), 0, RESOURCE_PACKS.len() as u64);
+        let rp_dir = instance.join("resourcepacks");
+        let jobs = RESOURCE_PACKS.iter().map(|(slug, title, on)| {
+            let (client, dir, version) = (client.clone(), rp_dir.clone(), version.clone());
+            async move {
+                let fixed = format!("focus-{slug}.zip");
+                let ok = match install_modrinth_as(&client, slug, &["minecraft"], Some(&version), &dir, Some(&fixed)).await {
+                    Ok(_) => true,
+                    Err(_) => install_modrinth_as(&client, slug, &["minecraft"], None, &dir, Some(&fixed)).await.is_ok(),
+                };
+                ok.then(|| (title.to_string(), fixed, *on))
+            }
+        });
+        packs = futures_util::future::join_all(jobs).await.into_iter().flatten().collect();
+    }
 
-    // Focus game-settings preset: applied once (per preset version), merged into options.txt
-    // so the player's other settings are kept. FOV 85, mouse sensitivity 25%, no auto-jump…
+    // Focus game-settings preset: applied once, merged into options.txt.
     let options = instance.join("options.txt");
     let marker = instance.join(format!(".focus-preset-{OPTIONS_PRESET}"));
-    if !marker.exists() {
+    if inst.apply_preset && !marker.exists() {
         let lang = if crate::is_pl() { "pl_pl" } else { "en_us" };
         let perf = settings.performance_mode;
         let enabled: Vec<String> = packs.iter().filter(|p| p.2).map(|p| format!("\"file/{}\"", p.1)).collect();
-        let mut rp = vec!["\"vanilla\"".to_string(), "\"fabric\"".to_string()];
+        let mut rp = vec!["\"vanilla\"".to_string()];
+        if fabricish {
+            rp.push("\"fabric\"".to_string());
+        }
         rp.extend(enabled.iter().cloned());
         let preset: Vec<(&str, String)> = vec![
             ("lang", lang.into()),
@@ -495,19 +697,32 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
     // 9) Build the command line
     let quick_play = vjson.pointer("/arguments/game").map(|g| g.to_string().contains("quickPlayMultiplayer")).unwrap_or(false);
     let mut features: HashMap<&str, bool> = HashMap::new();
-    features.insert("is_quick_play_multiplayer", quick_play);
+    features.insert("is_quick_play_multiplayer", quick_play && join.is_some());
     features.insert("has_quick_plays_support", false);
+    let width = inst.width.or(ls.width).unwrap_or(1280);
+    let height = inst.height.or(ls.height).unwrap_or(720);
+    features.insert("has_custom_resolution", true);
 
+    let version_name = child.as_ref().and_then(|f| f["id"].as_str()).unwrap_or(&version).to_string();
+    // Forge/NeoForge expect the game jar under the child version's name.
+    let game_jar = if matches!(inst.loader.as_str(), "forge" | "neoforge") && version_name != version {
+        let p = root.join("versions").join(&version_name).join(format!("{version_name}.jar"));
+        if !p.exists() {
+            let _ = tokio::fs::copy(&client_jar, &p).await;
+        }
+        p
+    } else {
+        client_jar.clone()
+    };
     let sep = ";";
-    let mut cp: Vec<String> = libs.iter().filter(|l| !l.extract).map(|l| l.path.to_string_lossy().to_string()).collect();
-    cp.push(client_jar.to_string_lossy().to_string());
+    let mut cp: Vec<String> = libs.iter().filter(|l| !l.extract && l.path.exists()).map(|l| l.path.to_string_lossy().to_string()).collect();
+    cp.push(game_jar.to_string_lossy().to_string());
     let classpath = cp.join(sep);
-    let version_name = fabric.as_ref().and_then(|f| f["id"].as_str()).unwrap_or(&version).to_string();
-    let main_class = fabric.as_ref().and_then(|f| f["mainClass"].as_str()).or(vjson["mainClass"].as_str()).ok_or("no main class")?.to_string();
+    let main_class = child.as_ref().and_then(|f| f["mainClass"].as_str()).or(vjson["mainClass"].as_str()).ok_or("no main class")?.to_string();
 
     let mut vars: HashMap<&str, String> = HashMap::new();
     vars.insert("auth_player_name", player.clone());
-    vars.insert("version_name", version_name);
+    vars.insert("version_name", version_name.clone());
     vars.insert("game_directory", instance.to_string_lossy().to_string());
     vars.insert("assets_root", assets_dir.to_string_lossy().to_string());
     vars.insert("game_assets", assets_dir.to_string_lossy().to_string());
@@ -517,16 +732,18 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
     vars.insert("auth_session", format!("token:{token}:{uuid}"));
     vars.insert("clientid", String::new());
     vars.insert("auth_xuid", "0".into());
-    vars.insert("user_type", "msa".into());
-    vars.insert("version_type", "release".into());
+    vars.insert("user_type", user_type.into());
+    vars.insert("version_type", "Focus".into());
     vars.insert("natives_directory", natives.to_string_lossy().to_string());
     vars.insert("launcher_name", "Focus".into());
-    vars.insert("launcher_version", "1.0".into());
+    vars.insert("launcher_version", env!("CARGO_PKG_VERSION").into());
     vars.insert("classpath", classpath);
     vars.insert("classpath_separator", sep.into());
     vars.insert("library_directory", lib_dir.to_string_lossy().to_string());
     vars.insert("user_properties", "{}".into());
-    vars.insert("quickPlayMultiplayer", format!("localhost:{}", meta.port));
+    vars.insert("resolution_width", width.to_string());
+    vars.insert("resolution_height", height.to_string());
+    vars.insert("quickPlayMultiplayer", join.clone().unwrap_or_default());
     let subst = |s: &str| {
         let mut out = s.to_string();
         for (k, v) in &vars {
@@ -535,14 +752,22 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
         out
     };
 
-    let ram = settings.client_ram_mb.max(1024);
+    let ram = inst.ram_mb.unwrap_or(settings.client_ram_mb).max(1024);
     let mut args: Vec<String> = vec![format!("-Xmx{ram}M"), "-Xms512M".into(), "-XX:+UseG1GC".into(), "-XX:MaxGCPauseMillis=50".into(), "-XX:+UnlockExperimentalVMOptions".into()];
+    args.extend(ls.jvm_args.split_whitespace().map(String::from));
+    args.extend(inst.jvm_args.split_whitespace().map(String::from));
+    // Local launcher API for the Focus Client mod (accounts, console, skins).
+    if let Some((port, tok)) = crate::client_api::endpoint() {
+        args.push(format!("-Dfocus.api.port={port}"));
+        args.push(format!("-Dfocus.api.token={tok}"));
+    }
+    args.push(format!("-Dfocus.instance={}", inst.name.replace(' ', "_")));
     let mut jvm = collect_args(vjson.pointer("/arguments/jvm"), &features);
     if jvm.is_empty() {
         jvm = vec!["-Djava.library.path=${natives_directory}".into(), "-cp".into(), "${classpath}".into()];
     }
-    if let Some(f) = &fabric {
-        // Fabric's JVM args go before -cp.
+    if let Some(f) = &child {
+        // Loader JVM args go before -cp.
         let fj = collect_args(f.pointer("/arguments/jvm"), &features);
         let pos = jvm.iter().position(|a| a == "-cp").unwrap_or(jvm.len());
         for (i, a) in fj.into_iter().enumerate() {
@@ -557,53 +782,157 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
             game = legacy.split_whitespace().map(String::from).collect();
         }
     }
-    if let Some(f) = &fabric {
+    if let Some(f) = &child {
         game.extend(collect_args(f.pointer("/arguments/game"), &features));
+        if let Some(legacy) = f["minecraftArguments"].as_str() {
+            game = legacy.split_whitespace().map(String::from).collect();
+        }
     }
-    args.extend(game.iter().map(|a| subst(a)));
-    if !quick_play {
-        args.extend(["--server".to_string(), "localhost".to_string(), "--port".to_string(), meta.port.to_string()]);
+    let mut game: Vec<String> = game.iter().map(|a| subst(a)).collect();
+    if !game.iter().any(|a| a == "--width") {
+        game.extend(["--width".into(), width.to_string(), "--height".into(), height.to_string()]);
     }
+    if inst.fullscreen.unwrap_or(ls.fullscreen) {
+        game.push("--fullscreen".into());
+    }
+    if let Some(j) = &join {
+        if !quick_play {
+            let (h, p) = j.rsplit_once(':').unwrap_or((j.as_str(), "25565"));
+            game.extend(["--server".to_string(), h.to_string(), "--port".to_string(), p.to_string()]);
+        }
+    }
+    args.extend(game);
 
     // 10) Launch
-    stage(&app, &version, tr("Uruchamiam Minecrafta…", "Launching Minecraft…"), 0, 0);
-    let log = std::fs::File::create(instance.join("logs").join("focus-launcher.log")).map_err(|e| e.to_string())?;
-    let log2 = log.try_clone().map_err(|e| e.to_string())?;
+    ctx.stage(tr("Uruchamiam Minecrafta…", "Launching Minecraft…"), 0, 0);
     let mut cmd = tokio::process::Command::new(&java_exec);
-    cmd.args(&args).current_dir(&instance).stdin(Stdio::null()).stdout(Stdio::from(log)).stderr(Stdio::from(log2));
+    cmd.args(&args).current_dir(&instance).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
-    let mut child = cmd.spawn().map_err(|e| tr(&format!("Nie udało się uruchomić gry: {e}"), &format!("Failed to start the game: {e}")))?;
-    let pid = child.id();
+    let mut child_proc = cmd.spawn().map_err(|e| tr(&format!("Nie udało się uruchomić gry: {e}"), &format!("Failed to start the game: {e}")))?;
+    let pid = child_proc.id();
     {
         let mut rt = state.client.lock().await;
         rt.pid = pid;
         rt.version = Some(version.clone());
+        rt.instance = Some(inst.id.clone());
+        rt.started = Some(chrono::Utc::now().timestamp());
+        rt.outbox.clear();
+        rt.mod_connected = false;
+        rt.logs.clear();
     }
     let shaders: Vec<String> = shader_files.iter().map(|(t, _)| t.clone()).collect();
-    emit(&app, ClientState { state: "running".into(), stage: String::new(), version: Some(version.clone()), mods: mod_names.clone(), shaders: shaders.clone(), packs: packs.iter().map(|p| p.0.clone()).collect(), ..Default::default() });
-    crate::server_process::system_log(&app, &server, tr(&format!("🎮 Minecraft {version} uruchomiony dla {player}"), &format!("🎮 Minecraft {version} launched for {player}")));
+    let running = ClientState {
+        state: "running".into(),
+        version: Some(version.clone()),
+        instance: Some(inst.id.clone()),
+        instance_name: Some(inst.name.clone()),
+        loader: Some(inst.loader.clone()),
+        mods: mod_names.clone(),
+        shaders,
+        packs: packs.iter().map(|p| p.0.clone()).collect(),
+        ..Default::default()
+    };
+    emit(&app, running.clone());
+    push_log(&app, tr(&format!("🎮 {} ({version}, {}) uruchomiony dla {player}", inst.name, inst.loader), &format!("🎮 {} ({version}, {}) launched for {player}", inst.name, inst.loader)), "focus").await;
+    let _ = instances::touch_played(&app, &inst.id, 0);
+
+    if ls.after_launch == "minimize" {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.minimize();
+        }
+    }
+
+    // Console: stream stdout/stderr, detect when the game window is ready.
+    let ready = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let file_log = Arc::new(tokio::sync::Mutex::new(tokio::fs::File::create(instance.join("logs").join("focus-launcher.log")).await.ok()));
+    for (stream, is_err) in [(child_proc.stdout.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), false), (child_proc.stderr.take().map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), true)] {
+        let Some(stream) = stream else { continue };
+        let (app, ready, running, file_log) = (app.clone(), ready.clone(), running.clone(), file_log.clone());
+        tauri::async_runtime::spawn(async move {
+            let mut lines = BufReader::new(stream).lines();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some(f) = file_log.lock().await.as_mut() {
+                    use tokio::io::AsyncWriteExt;
+                    let _ = f.write_all(format!("{line}\n").as_bytes()).await;
+                }
+                let level = classify(&line, is_err);
+                if !ready.load(Ordering::SeqCst) && (line.contains("Sound engine started") || line.contains("Created: 1024x") || line.contains("[Focus] ready") || line.contains("Created: 2048x")) {
+                    ready.store(true, Ordering::SeqCst);
+                    emit(&app, ClientState { ready: true, ..running.clone() });
+                }
+                push_log(&app, line, level).await;
+            }
+        });
+    }
+    // Fallback: never keep the loading screen forever.
+    {
+        let (app, ready, running) = (app.clone(), ready.clone(), running.clone());
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(std::time::Duration::from_secs(75)).await;
+            if !ready.swap(true, Ordering::SeqCst) && app.state::<AppState>().client.lock().await.pid == pid {
+                emit(&app, ClientState { ready: true, ..running });
+            }
+        });
+    }
 
     let app2 = app.clone();
+    let inst_id = inst.id.clone();
     tauri::async_runtime::spawn(async move {
-        let status = child.wait().await;
+        let status = child_proc.wait().await;
         let code = status.ok().and_then(|s| s.code()).unwrap_or(0);
         let state = app2.state::<AppState>();
         let mut rt = state.client.lock().await;
+        let played = rt.started.map(|s| (chrono::Utc::now().timestamp() - s).max(0) as u64).unwrap_or(0);
         rt.pid = None;
         rt.busy = false;
+        rt.mod_connected = false;
+        let _ = instances::touch_played(&app2, &inst_id, played);
         let error = if code != 0 && code != 1 && code != -1 {
-            Some(tr(&format!("Gra zakończyła się z kodem {code} — sprawdź instances/…/logs/focus-launcher.log"), &format!("Game exited with code {code} — see instances/…/logs/focus-launcher.log")))
+            Some(tr(&format!("Gra zakończyła się z kodem {code} — zobacz zakładkę Konsola"), &format!("Game exited with code {code} — see the Console tab")))
         } else {
             None
         };
-        emit(&app2, ClientState { state: "idle".into(), version: rt.version.clone(), error, ..Default::default() });
+        emit(&app2, ClientState { state: "idle".into(), version: rt.version.clone(), instance: rt.instance.clone(), error, ..Default::default() });
+        drop(rt);
+        if app2.state::<AppState>().with_data(|d| d.launcher.after_launch == "minimize") {
+            if let Some(w) = app2.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.set_focus();
+            }
+        }
     });
     Ok(())
 }
 
-#[tauri::command]
-pub async fn launch_minecraft(app: AppHandle, server: String) -> Result<(), String> {
+fn classify(line: &str, is_err: bool) -> &'static str {
+    if line.contains("[CHAT]") {
+        "chat"
+    } else if line.contains("/ERROR]") || line.contains("/FATAL]") || line.starts_with("Exception") || line.starts_with("\tat ") || line.starts_with("Caused by") {
+        "error"
+    } else if line.contains("/WARN]") || (is_err && !line.contains("/INFO]")) {
+        "warn"
+    } else if line.contains("[Focus") {
+        "focus"
+    } else {
+        "info"
+    }
+}
+
+pub async fn push_log(app: &AppHandle, line: String, level: &str) {
+    let entry = McLog { ts: chrono::Utc::now().timestamp_millis(), line, level: level.into() };
+    {
+        let state = app.state::<AppState>();
+        let mut rt = state.client.lock().await;
+        if rt.logs.len() >= LOG_CAP {
+            rt.logs.pop_front();
+        }
+        rt.logs.push_back(entry.clone());
+    }
+    let _ = app.emit("mc-log", entry);
+}
+
+async fn launch(app: AppHandle, inst: Instance, join: Option<String>) -> Result<(), String> {
     let state = app.state::<AppState>();
     {
         let mut rt = state.client.lock().await;
@@ -615,13 +944,28 @@ pub async fn launch_minecraft(app: AppHandle, server: String) -> Result<(), Stri
         }
         rt.busy = true;
     }
-    let r = prepare_and_launch(app.clone(), server).await;
+    let r = prepare_and_launch(app.clone(), inst.clone(), join).await;
     if let Err(e) = &r {
         let mut rt = state.client.lock().await;
         rt.busy = false;
-        emit(&app, ClientState { state: "idle".into(), error: Some(e.clone()), ..Default::default() });
+        emit(&app, ClientState { state: "idle".into(), instance: Some(inst.id.clone()), error: Some(e.clone()), ..Default::default() });
     }
     r
+}
+
+/// Quick Play from a server page: auto-managed Fabric instance "Focus <version>" that joins the server.
+#[tauri::command]
+pub async fn launch_minecraft(app: AppHandle, server: String) -> Result<(), String> {
+    let state = app.state::<AppState>();
+    let meta = state.server_meta(&server).ok_or_else(|| tr("Nieznany serwer", "Unknown server"))?;
+    let inst = instances::quick_instance(&app, &meta.mc_version)?;
+    launch(app, inst, Some(format!("localhost:{}", meta.port))).await
+}
+
+#[tauri::command]
+pub async fn launch_instance(app: AppHandle, id: String, join: Option<String>) -> Result<(), String> {
+    let inst = instances::get(&app, &id)?;
+    launch(app, inst, join.filter(|j| !j.trim().is_empty())).await
 }
 
 #[tauri::command]
@@ -643,6 +987,49 @@ pub async fn client_status(state: State<'_, AppState>) -> Result<ClientState, St
     Ok(ClientState {
         state: if rt.pid.is_some() { "running" } else if rt.busy { "preparing" } else { "idle" }.into(),
         version: rt.version.clone(),
+        instance: rt.instance.clone(),
+        ready: rt.pid.is_some(),
         ..Default::default()
     })
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConsoleInfo {
+    logs: Vec<McLog>,
+    mod_connected: bool,
+    running: bool,
+}
+
+#[tauri::command]
+pub async fn mc_console(state: State<'_, AppState>) -> Result<ConsoleInfo, String> {
+    let rt = state.client.lock().await;
+    Ok(ConsoleInfo { logs: rt.logs.iter().cloned().collect(), mod_connected: rt.mod_connected, running: rt.pid.is_some() })
+}
+
+/// Sends a chat message / command to the running game (needs the Focus Client mod).
+#[tauri::command]
+pub async fn mc_send(app: AppHandle, text: String) -> Result<(), String> {
+    let text = text.trim().to_string();
+    if text.is_empty() {
+        return Ok(());
+    }
+    let state = app.state::<AppState>();
+    let mut rt = state.client.lock().await;
+    if rt.pid.is_none() {
+        return Err(tr("Minecraft nie jest uruchomiony", "Minecraft is not running"));
+    }
+    if !rt.mod_connected {
+        return Err(tr("Wysyłanie na czat wymaga moda Focus Client (instancja Fabric 1.21.11)", "Sending chat needs the Focus Client mod (Fabric 1.21.11 instance)"));
+    }
+    rt.outbox.push(text.clone());
+    drop(rt);
+    push_log(&app, format!("» {text}"), "focus").await;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn mc_clear_console(state: State<'_, AppState>) -> Result<(), String> {
+    state.client.lock().await.logs.clear();
+    Ok(())
 }

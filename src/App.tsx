@@ -9,6 +9,9 @@ import { SettingsDrawer } from "./components/SettingsDrawer";
 import { Sidebar } from "./components/Sidebar";
 import { TitleBar } from "./components/TitleBar";
 import { Toasts } from "./components/Toasts";
+import { ErrorBoundary } from "./components/ErrorBoundary";
+import { LauncherShell } from "./launcher/LauncherShell";
+import { LaunchOverlay } from "./launcher/LaunchOverlay";
 import { Button, EmptyState } from "./components/ui";
 import { useBlurredImage } from "./hooks/useBlurredImage";
 import { L } from "./lib/i18n";
@@ -55,7 +58,14 @@ function Splash() {
 }
 
 function MainShell() {
-  const { view, active, setWizardOpen, perf, activeRemote } = useApp();
+  const { view, active, setWizardOpen, perf, activeRemote, section } = useApp();
+  if (section === "launcher") {
+    return (
+      <ErrorBoundary resetKey="launcher">
+        <LauncherShell />
+      </ErrorBoundary>
+    );
+  }
   const ViewComp = views[view];
   const needsServer = view !== "custom" && (view !== "server" || !active);
   return (
@@ -83,7 +93,9 @@ function MainShell() {
               action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setWizardOpen(true)}>{L("Stwórz serwer", "Create Server")}</Button>}
             />
           ) : (
-            <ViewComp />
+            <ErrorBoundary resetKey={view + (active?.name ?? "")} compact>
+              <ViewComp />
+            </ErrorBoundary>
           )}
         </motion.div>
       </main>
@@ -125,6 +137,7 @@ export default function App() {
           <TitleBar />
           {ready && (profile ? <MainShell key={profile.id} /> : <AccountSwitcher />)}
           <AnimatePresence>{showSplash && <Splash key="splash" />}</AnimatePresence>
+          {profile && <LaunchOverlay />}
           <SettingsDrawer />
           <NewServerWizard />
           <div id="modal-root" className="pointer-events-none absolute inset-0 z-[70] [&>*]:pointer-events-auto" />

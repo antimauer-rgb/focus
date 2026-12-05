@@ -63,6 +63,14 @@ jobs:
       - name: Build custom plugins
         run: python plugins/build_plugins.py
 
+      # Focus Client (Fabric 1.21.11) — the jar is embedded into the launcher binary.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.8.2"
+      - name: Build Focus Client mod
+        working-directory: mods/FocusClient
+        run: gradle build --no-daemon
+
       # generate_context!() embeds ../dist, so it must exist before cargo check.
       - name: Build frontend
         run: npm run build

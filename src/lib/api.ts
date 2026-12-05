@@ -123,7 +123,70 @@ export interface ClientState {
   mods: string[];
   shaders: string[];
   packs?: string[];
+  instance?: string | null;
+  instanceName?: string | null;
+  loader?: string | null;
+  ready?: boolean;
 }
+
+export type Loader = "vanilla" | "fabric" | "quilt" | "forge" | "neoforge";
+export interface Instance {
+  id: string;
+  name: string;
+  mcVersion: string;
+  loader: Loader;
+  loaderVersion: string | null;
+  icon: string;
+  color: string;
+  ramMb: number | null;
+  jvmArgs: string;
+  javaPath: string | null;
+  width: number | null;
+  height: number | null;
+  fullscreen: boolean | null;
+  focusClient: boolean;
+  perfPack: boolean;
+  applyPreset: boolean;
+  server: string | null;
+  created: number;
+  lastPlayed: number | null;
+  playSeconds: number;
+  quick: boolean;
+  modpack: string | null;
+}
+export interface LauncherSettings {
+  width: number | null;
+  height: number | null;
+  fullscreen: boolean;
+  jvmArgs: string;
+  afterLaunch: "keep" | "minimize";
+  loadingScreen: boolean;
+  showSnapshots: boolean;
+  openConsoleOnLaunch: boolean;
+  selectedInstance: string | null;
+}
+export interface McVersion { id: string; kind: string; released: string }
+export type ContentKind = "mods" | "resourcepacks" | "shaderpacks";
+export interface ContentItem {
+  file: string; enabled: boolean; size: number; managed: boolean;
+  projectId: string | null; versionId: string | null; title: string | null; iconUrl: string | null; version: string | null; description: string | null;
+}
+export interface UpdateInfo { file: string; versionId: string; version: string }
+export interface BrowseHit {
+  projectId: string; slug: string; title: string; author: string; description: string; downloads: number; follows: number;
+  iconUrl: string | null; categories: string[]; projectType: string; versions: string[]; dateModified: string; color: number | null; gallery: string | null;
+}
+export interface MrProject {
+  id: string; slug: string; title: string; description: string; body: string; iconUrl: string | null; downloads: number; followers: number;
+  categories: string[]; projectType: string; gameVersions: string[]; loaders: string[]; gallery: string[];
+  sourceUrl: string | null; issuesUrl: string | null; wikiUrl: string | null; discordUrl: string | null; license: string | null; updated: string;
+}
+export interface MrVersion { id: string; name: string; versionNumber: string; gameVersions: string[]; loaders: string[]; versionType: string; date: string; downloads: number; file: string; size: number }
+export interface MrCategory { name: string; icon: string; project_type: string; header: string }
+export interface McLog { ts: number; line: string; level: "info" | "warn" | "error" | "chat" | "focus" }
+export interface InstEntry { name: string; path: string; isDir: boolean; size: number; modified: number | null }
+export interface WorldInfo { name: string; folder: string; size: number; modified: number | null; icon: string | null }
+export interface SkinInfo { name: string; uuid: string; skinUrl: string | null; slim: boolean; capes: { id: string; alias: string; url: string; active: boolean }[] }
 
 export interface ServerPluginState {
   server: string;
@@ -304,6 +367,44 @@ export const api = {
   launchMinecraft: (server: string) => invoke<void>("launch_minecraft", { server }),
   killMinecraft: () => invoke<void>("kill_minecraft"),
   clientStatus: () => invoke<ClientState>("client_status"),
+  launchInstance: (id: string, join?: string | null) => invoke<void>("launch_instance", { id, join: join ?? null }),
+  mcConsole: () => invoke<{ logs: McLog[]; modConnected: boolean; running: boolean }>("mc_console"),
+  mcSend: (text: string) => invoke<void>("mc_send", { text }),
+  mcClearConsole: () => invoke<void>("mc_clear_console"),
+  // launcher instances
+  instances: () => invoke<Instance[]>("instances_list"),
+  instanceCreate: (instance: Partial<Instance>) => invoke<Instance>("instance_create", { instance }),
+  instanceUpdate: (instance: Instance) => invoke<Instance>("instance_update", { instance }),
+  instanceDelete: (id: string) => invoke<void>("instance_delete", { id }),
+  instanceDuplicate: (id: string) => invoke<Instance>("instance_duplicate", { id }),
+  launcherSettings: () => invoke<LauncherSettings>("launcher_settings"),
+  launcherSettingsSave: (settings: LauncherSettings) => invoke<LauncherSettings>("launcher_settings_save", { settings }),
+  mcVersions: (snapshots: boolean) => invoke<McVersion[]>("mc_versions", { snapshots }),
+  loaderVersions: (loader: Loader, mc: string) => invoke<string[]>("loader_versions", { loader, mc }),
+  content: (id: string, kind: ContentKind) => invoke<ContentItem[]>("instance_content", { id, kind }),
+  contentToggle: (id: string, kind: ContentKind, file: string, enabled: boolean) => invoke<string>("instance_content_toggle", { id, kind, file, enabled }),
+  contentDelete: (id: string, kind: ContentKind, files: string[]) => invoke<void>("instance_content_delete", { id, kind, files }),
+  contentAdd: (id: string, kind: ContentKind, paths: string[]) => invoke<number>("instance_content_add", { id, kind, paths }),
+  contentUpdates: (id: string, kind: ContentKind) => invoke<UpdateInfo[]>("instance_check_updates", { id, kind }),
+  contentUpdate: (id: string, kind: ContentKind, file: string, versionId: string) => invoke<string>("instance_update_content", { id, kind, file, versionId }),
+  mrSearch: (a: { query: string; projectType: string; gameVersion?: string | null; loader?: string | null; categories: string[]; sort?: string; offset?: number }) =>
+    invoke<{ hits: BrowseHit[]; total: number }>("mr_search", { gameVersion: null, loader: null, sort: null, offset: 0, ...a }),
+  mrProject: (id: string) => invoke<MrProject>("mr_project", { id }),
+  mrVersions: (id: string, gameVersion?: string | null, loaders?: string[] | null) => invoke<MrVersion[]>("mr_versions", { id, gameVersion: gameVersion ?? null, loaders: loaders ?? null }),
+  mrTags: () => invoke<{ categories: MrCategory[] }>("mr_tags"),
+  instanceInstall: (id: string, projectId: string, versionId?: string | null) => invoke<string[]>("instance_install", { id, projectId, versionId: versionId ?? null }),
+  mrpackInstall: (projectId: string, versionId?: string | null) => invoke<Instance>("mrpack_install", { projectId, versionId: versionId ?? null }),
+  instLs: (id: string, path: string) => invoke<InstEntry[]>("inst_ls", { id, path }),
+  instRead: (id: string, path: string) => invoke<string>("inst_read", { id, path }),
+  instWrite: (id: string, path: string, content: string) => invoke<void>("inst_write", { id, path, content }),
+  instDelete: (id: string, paths: string[]) => invoke<void>("inst_delete", { id, paths }),
+  instRename: (id: string, from: string, to: string) => invoke<void>("inst_rename", { id, from, to }),
+  instMkdir: (id: string, path: string) => invoke<void>("inst_mkdir", { id, path }),
+  instOpen: (id: string, path: string) => invoke<void>("inst_open", { id, path }),
+  worlds: (id: string) => invoke<WorldInfo[]>("instance_worlds", { id }),
+  skinInfo: (profileId: string) => invoke<SkinInfo>("account_skin_info", { profileId }),
+  skinUpload: (profileId: string, path: string, slim: boolean) => invoke<void>("account_skin_upload", { profileId, path, slim }),
+  capeSet: (profileId: string, capeId: string | null) => invoke<void>("account_cape_set", { profileId, capeId }),
   // scheduler
   listSchedules: (server: string) => invoke<ScheduleRule[]>("list_schedules", { server }),
   saveSchedule: (rule: ScheduleRule) => invoke<ScheduleRule>("save_schedule", { rule }),

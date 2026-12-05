@@ -348,12 +348,12 @@ pub async fn sftp_client_write_text(id: String, path: String, content: String) -
 // Saved connection profiles
 // ---------------------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sftp_profiles_list(state: tauri::State<'_, AppState>) -> Vec<SftpProfile> {
     state.with_data(|d| d.sftp_profiles.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sftp_profile_save(state: tauri::State<'_, AppState>, mut profile: SftpProfile) -> Result<SftpProfile, String> {
     if profile.id.is_empty() {
         profile.id = random_string(8);
@@ -372,12 +372,12 @@ pub fn sftp_profile_save(state: tauri::State<'_, AppState>, mut profile: SftpPro
     Ok(profile)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sftp_profile_delete(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
     state.mutate_data(|d| d.sftp_profiles.retain(|p| p.id != id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn sftp_forget_host(state: tauri::State<'_, AppState>, host: String, port: u16) -> Result<(), String> {
     state.mutate_data(|d| {
         d.sftp_known_hosts.remove(&format!("{host}:{port}"));
@@ -399,7 +399,7 @@ pub struct LocalEntry {
 }
 
 /// Lists a local folder; an empty path lists drives + common folders.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn local_ls(path: String) -> Result<Vec<LocalEntry>, String> {
     if path.is_empty() {
         let mut out = vec![];

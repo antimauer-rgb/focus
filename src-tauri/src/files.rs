@@ -67,7 +67,7 @@ fn rel_of(root: &Path, p: &Path) -> String {
     p.strip_prefix(root).map(|r| r.to_string_lossy().replace('\\', "/")).unwrap_or_default()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_dir(server: String, path: String) -> Result<Vec<Entry>, String> {
     let (root, dir) = resolve(&server, &path)?;
     let mut out = vec![];
@@ -83,7 +83,7 @@ pub fn list_dir(server: String, path: String) -> Result<Vec<Entry>, String> {
     Ok(out)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_text_file(server: String, path: String) -> Result<String, String> {
     let (_, p) = resolve(&server, &path)?;
     let md = std::fs::metadata(&p).map_err(|e| e.to_string())?;
@@ -94,7 +94,7 @@ pub fn read_text_file(server: String, path: String) -> Result<String, String> {
     Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_text_file(server: String, path: String, content: String) -> Result<(), String> {
     let (root, p) = resolve(&server, &path)?;
     if p == root {
@@ -103,13 +103,13 @@ pub fn write_text_file(server: String, path: String, content: String) -> Result<
     std::fs::write(&p, content).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn create_folder(server: String, path: String) -> Result<(), String> {
     let (_, p) = resolve(&server, &path)?;
     std::fs::create_dir_all(&p).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn rename_path(server: String, from: String, to: String) -> Result<(), String> {
     let (root, a) = resolve(&server, &from)?;
     let (_, b) = resolve(&server, &to)?;
@@ -122,7 +122,7 @@ pub fn rename_path(server: String, from: String, to: String) -> Result<(), Strin
     std::fs::rename(&a, &b).map_err(|e| e.to_string())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_path(server: String, path: String) -> Result<(), String> {
     let (root, p) = resolve(&server, &path)?;
     if p == root {
@@ -171,7 +171,7 @@ pub struct Prop {
     value: String,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn read_properties(server: String) -> Result<Vec<Prop>, String> {
     let (_, p) = resolve(&server, "server.properties")?;
     let text = std::fs::read_to_string(&p).unwrap_or_default();
@@ -186,7 +186,7 @@ pub fn read_properties(server: String) -> Result<Vec<Prop>, String> {
 }
 
 /// Updates keys in-place (keeping comments/order) and appends new ones.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn write_properties(app: tauri::AppHandle, server: String, props: Vec<Prop>) -> Result<(), String> {
     let (_, p) = resolve(&server, "server.properties")?;
     let text = std::fs::read_to_string(&p).unwrap_or_default();

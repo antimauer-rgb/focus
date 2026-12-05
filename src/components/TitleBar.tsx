@@ -1,7 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { L } from "../lib/i18n";
 import { motion } from "framer-motion";
-import { Copy, Minus, Square, Wifi, WifiOff, X } from "lucide-react";
+import { Copy, Gamepad2, Minus, Server, Square, Wifi, WifiOff, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import logo from "../assets/logo-256.png";
 import { api } from "../lib/api";
@@ -28,8 +28,42 @@ function WinButton({ onClick, children, danger }: { onClick: () => void; childre
   );
 }
 
+function SectionSwitch() {
+  const { section, setSection } = useApp();
+  const items = [
+    { id: "servers" as const, label: L("Serwery", "Servers"), icon: <Server className="h-3.5 w-3.5" /> },
+    { id: "launcher" as const, label: "Launcher", icon: <Gamepad2 className="h-3.5 w-3.5" /> },
+  ];
+  return (
+    <div className="ml-3 flex items-center gap-1 rounded-xl border border-white/[0.08] bg-black/30 p-1">
+      {items.map((it) => (
+        <button
+          key={it.id}
+          onClick={() => {
+            if (section !== it.id) play("whoosh");
+            setSection(it.id);
+          }}
+          className={cx("relative flex h-7 items-center gap-1.5 rounded-lg px-3.5 text-[12px] font-semibold tracking-wide transition-colors", section === it.id ? "text-white" : "text-slate-400 hover:text-slate-200")}
+        >
+          {section === it.id && (
+            <motion.span
+              layoutId="section-pill"
+              transition={spring}
+              className="absolute inset-0 rounded-lg bg-gradient-to-r from-neon-purple/80 to-fuchsia-500/70 shadow-[0_4px_18px_-4px_rgba(168,85,247,.8)]"
+            />
+          )}
+          <span className="relative z-10 flex items-center gap-1.5">
+            {it.icon}
+            {it.label}
+          </span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function TitleBar() {
-  const { active, statusOf, statuses, profile } = useApp();
+  const { active, statusOf, statuses, profile, section } = useApp();
   const [maximized, setMaximized] = useState(false);
   const [online, setOnline] = useState(true);
   const win = getCurrentWindow();
@@ -54,9 +88,10 @@ export function TitleBar() {
       <div data-tauri-drag-region className="flex items-center gap-2.5">
         <img src={logo} className="pointer-events-none h-5 w-5 rounded-md" draggable={false} />
         <span data-tauri-drag-region className="font-display text-[13px] font-semibold tracking-[0.3em] text-slate-300">FOCUS</span>
+        {profile && <SectionSwitch />}
       </div>
       <div data-tauri-drag-region className="flex flex-1 items-center justify-center gap-2">
-        {profile && active && (
+        {profile && active && section === "servers" && (
           <motion.div
             layout
             initial={{ opacity: 0, y: -6 }}

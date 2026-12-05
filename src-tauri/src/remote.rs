@@ -304,7 +304,7 @@ pub struct ShareOverview {
     lan_ip: Option<String>,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn share_list(app: AppHandle) -> ShareOverview {
     ensure_api(&app);
     ShareOverview {
@@ -319,7 +319,7 @@ fn clean_perms(perms: Vec<String>) -> Vec<String> {
     perms.into_iter().filter(|p| PERMS.contains(&p.as_str())).collect()
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn share_create(app: AppHandle, server: String, label: String, perms: Vec<String>, full: bool) -> Result<Share, String> {
     let state = app.state::<AppState>();
     state.server_meta(&server).ok_or_else(|| tr("Nieznany serwer", "Unknown server"))?;
@@ -344,7 +344,7 @@ pub fn share_create(app: AppHandle, server: String, label: String, perms: Vec<St
     Ok(share)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn share_update(app: AppHandle, id: String, perms: Vec<String>, full: bool, enabled: bool) -> Result<Share, String> {
     let perms = clean_perms(perms);
     let r = app.state::<AppState>().mutate_data(|d| {
@@ -358,19 +358,19 @@ pub fn share_update(app: AppHandle, id: String, perms: Vec<String>, full: bool, 
     Ok(r)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn share_delete(app: AppHandle, id: String) -> Result<(), String> {
     app.state::<AppState>().mutate_data(|d| d.shares.retain(|s| s.id != id))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn share_set_port(app: AppHandle, port: u16) -> Result<(), String> {
     app.state::<AppState>().mutate_data(|d| d.share_port = port)?;
     Ok(())
 }
 
 /// Invite code for a share; `host` is the LAN IP or a public (Playit.gg) address, optionally with :port.
-#[tauri::command]
+#[tauri::command(async)]
 pub fn share_invite_code(app: AppHandle, id: String, host: String) -> Result<String, String> {
     let share = app.state::<AppState>().with_data(|d| d.shares.iter().find(|s| s.id == id).cloned()).ok_or_else(|| tr("Nie znaleziono", "Not found"))?;
     let host = host.trim().trim_start_matches("http://").trim_end_matches('/').to_string();
@@ -440,12 +440,12 @@ pub async fn remote_add(app: AppHandle, code: String) -> Result<RemoteServer, St
     Ok(remote)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remote_list(state: tauri::State<'_, AppState>) -> Vec<RemoteServer> {
     state.with_data(|d| d.remotes.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn remote_remove(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
     state.mutate_data(|d| d.remotes.retain(|r| r.id != id))
 }

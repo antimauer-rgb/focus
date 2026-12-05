@@ -110,7 +110,7 @@ pub async fn create_backup(app: AppHandle, server: String) -> Result<String, Str
     run_backup(&app, &server).await
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn list_backups(server: String) -> Result<Vec<BackupInfo>, String> {
     let dir = backups_dir().join(sanitize_server_name(&server)?);
     let mut out = vec![];
@@ -177,7 +177,7 @@ pub async fn restore_backup(app: AppHandle, server: String, file: String) -> Res
     r
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 pub fn delete_backup(server: String, file: String) -> Result<(), String> {
     std::fs::remove_file(backup_file(&server, &file)?).map_err(|e| e.to_string())
 }

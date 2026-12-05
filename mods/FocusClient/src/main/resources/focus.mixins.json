@@ -1,0 +1,23 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "pl.tonycertified.focus.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "CameraMixin",
+    "ChatComponentMixin",
+    "EntityMixin",
+    "GameRendererAccessor",
+    "GameRendererMixin",
+    "ItemInHandRendererMixin",
+    "LevelMixin",
+    "LightTextureMixin",
+    "MinecraftAccessor",
+    "MinecraftMixin",
+    "MouseHandlerMixin",
+    "PlayerMixin",
+    "PlayerTabOverlayMixin",
+    "WindowMixin"
+  ],
+  "injectors": { "defaultRequire": 0 }
+}

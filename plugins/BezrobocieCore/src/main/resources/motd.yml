@@ -1,0 +1,14 @@
+# Animowany MOTD — klatki zmieniają się co "interval-seconds" (każdy ping widzi aktualną klatkę).
+interval-seconds: 2
+frames:
+  - line1: "<bold><gradient:#38bdf8:#818cf8>Bezrobocie.pl</gradient></bold> <dark_gray>» <gray>Survival 1.21.11"
+    line2: "<gray>Rynek z minerałami • skrzynki • premium auto-login"
+  - line1: "<bold><gradient:#818cf8:#38bdf8>Bezrobocie.pl</gradient></bold> <dark_gray>» <gray>Survival 1.21.11"
+    line2: "<yellow>⚡ <white>Nowy sezon już trwa! <yellow>⚡"
+  - line1: "<bold><gradient:#38bdf8:#a855f7>Bezrobocie.pl</gradient></bold> <dark_gray>» <gray>Survival 1.21.11"
+    line2: "<gray>Discord: <aqua>discord.bezrobocie.pl"
+# tekst po najechaniu na liczbę graczy
+hover:
+  - "<gradient:#38bdf8:#818cf8>Bezrobocie.pl</gradient>"
+  - "<gray>Online: <white>{online}</white>/<white>{max}"
+  - "<gray>Wejdź i zbieraj minerały!"

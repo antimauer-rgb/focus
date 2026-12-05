@@ -1,0 +1,56 @@
+# Skrzynki. Klucz rozpoznawany jest po kluczu PDC (nie po nazwie) — nie da się go podrobić kowadłem.
+broadcast-rare-chance: 5.0   # ogłoś na czacie nagrody o szansie <= 5%
+animation-ticks: 60
+
+crates:
+  zwykla:
+    display: "<gray><bold>Zwykła skrzynka"
+    key:
+      material: TRIPWIRE_HOOK
+      name: "<gray>Klucz do <white>Zwykłej skrzynki"
+      lore: ["<dark_gray>Kliknij PPM na skrzynkę na spawnie"]
+    rewards:
+      zelazo:
+        chance: 40
+        item: { material: IRON_INGOT, amount: 16 }
+      zloto:
+        chance: 30
+        item: { material: GOLD_INGOT, amount: 12 }
+      jedzenie:
+        chance: 20
+        item: { material: COOKED_BEEF, amount: 32 }
+      diamenty:
+        chance: 10
+        item: { material: DIAMOND, amount: 3 }
+  epicka:
+    display: "<gradient:#a855f7:#38bdf8><bold>Epicka skrzynka"
+    key:
+      material: TRIPWIRE_HOOK
+      name: "<light_purple>Klucz do <gradient:#a855f7:#38bdf8>Epickiej skrzynki"
+      lore: ["<dark_gray>Kliknij PPM na skrzynkę na spawnie", "<gray>Szansa na netheryt!"]
+      glow: true
+    rewards:
+      diamenty:
+        chance: 45
+        item: { material: DIAMOND, amount: 8 }
+      miecz:
+        chance: 25
+        item:
+          material: DIAMOND_SWORD
+          name: "<aqua>Miecz Bezrobotnego"
+          lore: ["<gray>Wylosowany ze skrzynki"]
+          enchants: { sharpness: 4, unbreaking: 3 }
+      jablko:
+        chance: 20
+        item: { material: ENCHANTED_GOLDEN_APPLE, amount: 1 }
+      netheryt:
+        chance: 9
+        item: { material: NETHERITE_INGOT, amount: 1 }
+      vip:
+        chance: 1
+        display: "<gold><bold>Ranga VIP (7 dni)"
+        display-material: GOLD_BLOCK
+        commands: ["lp user {player} parent addtemp vip 7d"]
+
+# lokalizacje bloków skrzynek (ustawiane komendą /crate set <id>)
+locations: {}

@@ -142,3 +142,16 @@ select option {
 .perf .animate-ping {
   animation: none !important;
 }
+
+/* Modrinth project descriptions (launcher browser) */
+.md-body h1, .md-body h2, .md-body h3 { color: #fff; font-family: "Space Grotesk", sans-serif; font-weight: 700; margin: 0.6em 0 0.3em; }
+.md-body h1 { font-size: 1.4rem; }
+.md-body h2 { font-size: 1.2rem; }
+.md-body h3, .md-body h4 { font-size: 1.05rem; color: #e2e8f0; }
+.md-body .md-img { display: inline-block; max-width: 100%; border-radius: 12px; margin: 6px 0; }
+.md-body .md-a { color: #38bdf8; cursor: pointer; }
+.md-body .md-a:hover { text-decoration: underline; }
+.md-body li { margin-left: 1.1rem; list-style: disc; }
+.md-body code { background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 5px; font-family: "JetBrains Mono", monospace; font-size: .85em; }
+.md-body .md-pre { background: rgba(0,0,0,.4); padding: 10px; border-radius: 10px; overflow-x: auto; font-family: "JetBrains Mono", monospace; font-size: 12px; white-space: pre; }
+.md-body hr { border-color: rgba(255,255,255,.08); margin: 10px 0; }

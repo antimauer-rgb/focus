@@ -1,9 +1,11 @@
 //! Focus — local Minecraft server host. Created by toNyCertified.
 
 mod backups;
+mod client_api;
 mod custom_plugins;
 mod engines;
 mod files;
+mod instances;
 mod java;
 mod launcher;
 mod modrinth;
@@ -238,6 +240,8 @@ pub struct AppData {
     pub remotes: Vec<remote::RemoteServer>,
     /// 0 = default (remote::DEFAULT_SHARE_PORT)
     pub share_port: u16,
+    pub instances: Vec<instances::Instance>,
+    pub launcher: instances::LauncherSettings,
 }
 
 impl AppData {
@@ -371,7 +375,7 @@ impl From<&Profile> for PublicProfile {
     }
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_profiles(state: tauri::State<'_, AppState>) -> Vec<PublicProfile> {
     state.with_data(|d| d.profiles.iter().map(PublicProfile::from).collect())
 }
@@ -430,7 +434,7 @@ async fn login(state: tauri::State<'_, AppState>, username: String, password: St
 }
 
 /// Logs into the last used account on start-up if it is remembered.
-#[tauri::command]
+#[tauri::command(async)]
 fn auto_login(state: tauri::State<'_, AppState>) -> Option<PublicProfile> {
     state.with_data(|d| {
         let id = d.last_profile.clone()?;
@@ -441,7 +445,7 @@ fn auto_login(state: tauri::State<'_, AppState>) -> Option<PublicProfile> {
 }
 
 /// One-click login from the account switcher (remembered accounts only).
-#[tauri::command]
+#[tauri::command(async)]
 fn login_saved(state: tauri::State<'_, AppState>, id: String) -> Result<PublicProfile, String> {
     let p = state.with_data(|d| d.profiles.iter().find(|p| p.id == id).cloned()).ok_or_else(|| tr("Nie znaleziono profilu", "Profile not found"))?;
     let public = PublicProfile::from(&p);
@@ -453,7 +457,7 @@ fn login_saved(state: tauri::State<'_, AppState>, id: String) -> Result<PublicPr
 }
 
 /// Removes an account from this PC.
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_profile(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
     state.mutate_data(|d| {
         d.profiles.retain(|p| p.id != id);
@@ -463,7 +467,7 @@ fn remove_profile(state: tauri::State<'_, AppState>, id: String) -> Result<(), S
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn continue_local(state: tauri::State<'_, AppState>) -> Result<PublicProfile, String> {
     state.mutate_data(|d| {
         if let Some(p) = d.profiles.iter().find(|p| p.local_only) {
@@ -479,7 +483,7 @@ fn continue_local(state: tauri::State<'_, AppState>) -> Result<PublicProfile, St
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn switch_profile(state: tauri::State<'_, AppState>, id: String) -> Result<PublicProfile, String> {
     // Only local (password-less) profiles can be switched to without login.
     let p = state.with_data(|d| d.profiles.iter().find(|p| p.id == id).cloned()).ok_or_else(|| tr("Nie znaleziono profilu", "Profile not found"))?;
@@ -490,7 +494,7 @@ fn switch_profile(state: tauri::State<'_, AppState>, id: String) -> Result<Publi
     Ok(PublicProfile::from(&p))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn update_profile(state: tauri::State<'_, AppState>, id: String, username: Option<String>, avatar: Option<String>) -> Result<PublicProfile, String> {
     state.mutate_data(|d| {
         if let Some(u) = &username {
@@ -516,7 +520,7 @@ fn update_profile(state: tauri::State<'_, AppState>, id: String, username: Optio
     })?
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn logout(state: tauri::State<'_, AppState>) -> Result<(), String> {
     state.mutate_data(|d| d.last_profile = None)
 }
@@ -535,7 +539,7 @@ struct Bootstrap {
     total_ram_mb: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn bootstrap(state: tauri::State<'_, AppState>) -> Bootstrap {
     let total = state.sys.lock().unwrap().total_memory() / 1024 / 1024;
     state.with_data(|d| Bootstrap {
@@ -547,7 +551,7 @@ fn bootstrap(state: tauri::State<'_, AppState>) -> Bootstrap {
     })
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn save_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
     apply_language(&settings.language);
     let r = state.mutate_data(|d| {
@@ -561,19 +565,19 @@ fn save_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>, setti
     r
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_active_server(app: tauri::AppHandle, state: tauri::State<'_, AppState>, name: Option<String>) -> Result<(), String> {
     state.mutate_data(|d| d.active_server = name)?;
     tray::refresh(&app);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_servers(state: tauri::State<'_, AppState>) -> Vec<ServerMeta> {
     state.with_data(|d| d.servers.clone())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn set_server_ram(state: tauri::State<'_, AppState>, name: String, ram_mb: Option<u32>) -> Result<(), String> {
     state.mutate_data(|d| {
         if let Some(s) = d.servers.iter_mut().find(|s| s.name == name) {
@@ -602,7 +606,7 @@ async fn delete_server(app: tauri::AppHandle, state: tauri::State<'_, AppState>,
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_path(path: String) -> Result<(), String> {
     // Only allow opening things inside Documents/Focus.
     let p = PathBuf::from(&path);
@@ -615,7 +619,7 @@ fn open_path(path: String) -> Result<(), String> {
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
         return Err(tr("Nieprawidłowy adres URL", "Invalid URL"));
@@ -639,7 +643,7 @@ struct HostStats {
     total_mb: u64,
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn host_stats(state: tauri::State<'_, AppState>) -> HostStats {
     let mut sys = state.sys.lock().unwrap();
     sys.refresh_cpu_usage();
@@ -668,7 +672,7 @@ async fn network_info() -> NetworkInfo {
 // Window helpers
 // ---------------------------------------------------------------------------
 
-#[tauri::command]
+#[tauri::command(async)]
 fn close_window(app: tauri::AppHandle, state: tauri::State<'_, AppState>) {
     if state.settings().minimize_to_tray {
         if let Some(w) = app.get_webview_window("main") {
@@ -750,6 +754,7 @@ pub fn run() {
             tray::create(app.handle())?;
             scheduler::spawn(app.handle().clone());
             remote::ensure_api(app.handle());
+            client_api::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -856,6 +861,42 @@ pub fn run() {
             launcher::launch_minecraft,
             launcher::kill_minecraft,
             launcher::client_status,
+            launcher::launch_instance,
+            launcher::mc_console,
+            launcher::mc_send,
+            launcher::mc_clear_console,
+            instances::instances_list,
+            instances::instance_create,
+            instances::instance_update,
+            instances::instance_delete,
+            instances::instance_duplicate,
+            instances::launcher_settings,
+            instances::launcher_settings_save,
+            instances::mc_versions,
+            instances::loader_versions,
+            instances::instance_content,
+            instances::instance_content_toggle,
+            instances::instance_content_delete,
+            instances::instance_content_add,
+            instances::instance_check_updates,
+            instances::instance_update_content,
+            instances::mr_search,
+            instances::mr_project,
+            instances::mr_versions,
+            instances::mr_tags,
+            instances::instance_install,
+            instances::mrpack_install,
+            instances::inst_ls,
+            instances::inst_read,
+            instances::inst_write,
+            instances::inst_delete,
+            instances::inst_rename,
+            instances::inst_mkdir,
+            instances::inst_open,
+            instances::instance_worlds,
+            client_api::account_skin_info,
+            client_api::account_skin_upload,
+            client_api::account_cape_set,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Focus");

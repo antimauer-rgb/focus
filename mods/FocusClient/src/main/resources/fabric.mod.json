@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "focus",
+  "version": "${version}",
+  "name": "Focus Client",
+  "description": "Focus Client — mod menu, HUD editor, motion blur, 1.7 animations, zoom, freelook, custom crosshair and an animated main menu. By toNyCertified.",
+  "authors": [
+    "toNyCertified"
+  ],
+  "license": "All-Rights-Reserved",
+  "icon": "assets/focus/icon.png",
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "pl.tonycertified.focus.FocusClient"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.17.0",
+    "minecraft": "~1.21.11",
+    "fabric-api": "*",
+    "java": ">=21"
+  },
+  "mixins": [
+    "focus.mixins.json"
+  ]
+}

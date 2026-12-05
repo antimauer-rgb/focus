@@ -1,0 +1,8 @@
+# Automatyczne ogłoszenia (MiniMessage). {prefix} — prefix serwera.
+interval-seconds: 300
+random: false
+messages:
+  - "{prefix}Potrzebujesz pomocy? Wpisz <white><click:run_command:'/pomoc'>/pomoc</click>"
+  - "{prefix}Handluj z innymi na <white><click:run_command:'/rynek'>/rynek</click> <gray>— ceny w minerałach!"
+  - "{prefix}Masz oryginalnego Minecrafta? Wpisz <gold>/premium</gold>, a nie będziesz musiał się logować."
+  - "{prefix}Dołącz do naszego Discorda: <aqua><click:open_url:'https://discord.bezrobocie.pl'>discord.bezrobocie.pl</click>"

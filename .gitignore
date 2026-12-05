@@ -8,3 +8,9 @@ src-tauri/gen/schemas/
 # custom plugin build
 plugins/.deps/
 plugins/*/build/
+
+# Focus Client mod build
+mods/FocusClient/build/
+mods/FocusClient/.gradle/
+mods/FocusClient/run/
+src-tauri/resources/mods/focus-client.jar
