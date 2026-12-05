@@ -1,0 +1,44 @@
+[package]
+name = "focus"
+version = "1.0.0"
+description = "Focus — local Minecraft server host by toNyCertified"
+authors = ["toNyCertified"]
+edition = "2021"
+
+[lib]
+name = "focus_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon", "image-ico", "image-png"] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "stream", "rustls-tls"] }
+futures-util = "0.3"
+sysinfo = "0.33"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+walkdir = "2"
+chrono = { version = "0.4", features = ["serde"] }
+dirs = "6"
+sha2 = "0.10"
+hex = "0.4"
+rand = "0.8"
+regex = "1"
+local-ip-address = "0.6"
+anyhow = "1"
+async-trait = "0.1"
+russh = { version = "0.66", default-features = false, features = ["ring", "flate2", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "key-rsa", "key-ecdsa", "hash-sha1"] }
+russh-sftp = "4"
+base64 = "0.22"
+rand10 = { package = "rand", version = "0.10" }
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true

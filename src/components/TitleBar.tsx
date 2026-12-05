@@ -1,0 +1,93 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import { motion } from "framer-motion";
+import { Copy, Minus, Square, Wifi, WifiOff, X } from "lucide-react";
+import { useEffect, useState } from "react";
+import logo from "../assets/logo.png";
+import { api } from "../lib/api";
+import { play } from "../hooks/useSound";
+import { useApp } from "../store";
+import { cx, spring } from "./ui";
+import { StatusDot } from "./StatusDot";
+
+function WinButton({ onClick, children, danger }: { onClick: () => void; children: React.ReactNode; danger?: boolean }) {
+  return (
+    <motion.button
+      whileHover={{ scale: 1.08 }}
+      whileTap={{ scale: 0.88 }}
+      transition={spring}
+      onMouseEnter={() => play("hover")}
+      onClick={onClick}
+      className={cx(
+        "grid h-8 w-10 place-items-center rounded-lg text-slate-400 transition-colors",
+        danger ? "hover:bg-rose-500/90 hover:text-white hover:shadow-[0_0_18px_rgba(244,63,94,.7)]" : "hover:bg-white/10 hover:text-white hover:shadow-[0_0_14px_rgba(168,85,247,.45)]",
+      )}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+export function TitleBar() {
+  const { active, statusOf, statuses, profile } = useApp();
+  const [maximized, setMaximized] = useState(false);
+  const [online, setOnline] = useState(true);
+  const win = getCurrentWindow();
+
+  useEffect(() => {
+    win.isMaximized().then(setMaximized).catch(() => {});
+    const un = win.onResized(() => win.isMaximized().then(setMaximized).catch(() => {}));
+    const poll = () => api.networkInfo().then((n) => setOnline(n.online)).catch(() => {});
+    poll();
+    const t = setInterval(poll, 20000);
+    return () => {
+      un.then((f) => f());
+      clearInterval(t);
+    };
+  }, []);
+
+  const status = statusOf(active?.name);
+  const players = active ? statuses[active.name]?.players ?? 0 : 0;
+
+  return (
+    <div data-tauri-drag-region className="relative z-40 flex h-11 shrink-0 items-center gap-3 pl-4 pr-2">
+      <div data-tauri-drag-region className="flex items-center gap-2.5">
+        <img src={logo} className="pointer-events-none h-5 w-5 rounded-md" draggable={false} />
+        <span data-tauri-drag-region className="font-display text-[13px] font-semibold tracking-[0.3em] text-slate-300">FOCUS</span>
+      </div>
+      <div data-tauri-drag-region className="flex flex-1 items-center justify-center gap-2">
+        {profile && active && (
+          <motion.div
+            layout
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="pointer-events-none flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-xs backdrop-blur"
+          >
+            <StatusDot status={status} size={8} />
+            <span className="font-medium text-slate-200">{active.name}</span>
+            <span className="text-slate-500">·</span>
+            <span className={cx("font-mono text-[11px]", status === "ONLINE" ? "text-emerald-300" : status === "OFFLINE" ? "text-slate-500" : "text-amber-300")}>{status}</span>
+            {status === "ONLINE" && <span className="text-slate-400">· {players} online</span>}
+          </motion.div>
+        )}
+      </div>
+      <div
+        title={online ? "Internet connection OK" : "No internet connection"}
+        className={cx("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]", online ? "text-emerald-300/90" : "text-rose-300")}
+      >
+        {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
+        <span>{online ? "Online" : "Offline"}</span>
+      </div>
+      <div className="flex items-center gap-1">
+        <WinButton onClick={() => win.minimize()}>
+          <Minus className="h-4 w-4" />
+        </WinButton>
+        <WinButton onClick={() => win.toggleMaximize()}>
+          {maximized ? <Copy className="h-3.5 w-3.5 -scale-x-100" /> : <Square className="h-3.5 w-3.5" />}
+        </WinButton>
+        <WinButton danger onClick={() => api.closeWindow()}>
+          <X className="h-4 w-4" />
+        </WinButton>
+      </div>
+    </div>
+  );
+}
