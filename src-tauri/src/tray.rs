@@ -21,17 +21,17 @@ fn active_label(app: &AppHandle) -> (String, bool) {
     match active {
         Some(name) => {
             let running = state.statuses.lock().unwrap().get(&name).map(|s| s.status != "OFFLINE").unwrap_or(false);
-            (if running { format!("Stop “{name}”") } else { format!("Start “{name}”") }, true)
+            (if running { format!("{} „{name}”", crate::tr("Zatrzymaj", "Stop")) } else { format!("{} „{name}”", crate::tr("Uruchom", "Start")) }, true)
         }
-        None => ("Start / Stop Active Server".into(), false),
+        None => (crate::tr("Uruchom / zatrzymaj aktywny serwer", "Start / Stop Active Server"), false),
     }
 }
 
 fn build_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let (label, enabled) = active_label(app);
-    let open = MenuItem::with_id(app, "open", "Open Focus", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", crate::tr("Otwórz Focus", "Open Focus"), true, None::<&str>)?;
     let toggle = MenuItem::with_id(app, "toggle", label, enabled, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "Quit Focus", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", crate::tr("Zamknij Focus", "Quit Focus"), true, None::<&str>)?;
     Menu::with_items(app, &[&open, &PredefinedMenuItem::separator(app)?, &toggle, &PredefinedMenuItem::separator(app)?, &quit])
 }
 
@@ -39,7 +39,7 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/icon.ico"))?;
     TrayIconBuilder::with_id(TRAY_ID)
         .icon(icon)
-        .tooltip("Focus — Minecraft Server Host")
+        .tooltip("Focus")
         .menu(&build_menu(app)?)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id.as_ref() {

@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { L } from "../lib/i18n";
 import { Check, Download, Loader2, Package, Puzzle, RefreshCw, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { DownloadProgress } from "../components/DownloadProgress";
@@ -10,14 +11,14 @@ import { play } from "../hooks/useSound";
 import { useApp } from "../store";
 
 const CATEGORIES = [
-  { id: "", label: "All" },
-  { id: "optimization", label: "Optimization" },
-  { id: "management", label: "Admin" },
-  { id: "economy", label: "Economy" },
-  { id: "worldgen", label: "WorldGen" },
-  { id: "utility", label: "Security & Utility" },
-  { id: "game-mechanics", label: "Gameplay" },
-  { id: "social", label: "Social" },
+  { id: "", label: () => L("Wszystkie", "All") },
+  { id: "optimization", label: () => L("Optymalizacja", "Optimization") },
+  { id: "management", label: () => L("Administracja", "Admin") },
+  { id: "economy", label: () => L("Ekonomia", "Economy") },
+  { id: "worldgen", label: () => L("Generowanie świata", "WorldGen") },
+  { id: "utility", label: () => L("Ochrona i narzędzia", "Security & Utility") },
+  { id: "game-mechanics", label: () => L("Rozgrywka", "Gameplay") },
+  { id: "social", label: () => L("Społeczność", "Social") },
 ];
 
 function EngineInstaller() {
@@ -46,7 +47,7 @@ function EngineInstaller() {
     try {
       await api.installEngine(s.name, engine, version);
       await refreshServers();
-      toast(`Installed ${engineLabel[engine]} ${version}`, "success");
+      toast(`${L("Zainstalowano", "Installed")} ${engineLabel[engine]} ${version}`, "success");
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {
@@ -59,16 +60,16 @@ function EngineInstaller() {
   return (
     <GlassCard className="p-5">
       <div className="mb-4 flex items-center gap-3">
-        <h3 className="font-display text-[15px] font-semibold text-white">Server Engine</h3>
+        <h3 className="font-display text-[15px] font-semibold text-white">{L("Silnik serwera", "Server Engine")}</h3>
         <Badge tone="purple">
-          Installed: {engineLabel[s.engine]} {s.mcVersion}
+          {L("Zainstalowany", "Installed")}: {engineLabel[s.engine]} {s.mcVersion}
         </Badge>
         {s.build && <span className="text-[11px] text-slate-500">build {s.build}</span>}
       </div>
       <EngineCards value={engine} onChange={setEngine} />
       <div className="mt-4 flex items-end gap-3">
         <div className="w-60">
-          <Label hint={loading ? "fetching…" : `${versions.length} versions`}>Version</Label>
+          <Label hint={loading ? L("pobieram…", "fetching…") : `${versions.length} ${L("wersji", "versions")}`}>{L("Wersja", "Version")}</Label>
           <Select value={version} onChange={(e) => setVersion(e.target.value)} disabled={loading}>
             {versions.map((v) => (
               <option key={v}>{v}</option>
@@ -76,9 +77,9 @@ function EngineInstaller() {
           </Select>
         </div>
         <Button variant="primary" loading={busy} disabled={!version || running} icon={same ? <RefreshCw className="h-4 w-4" /> : <Download className="h-4 w-4" />} onClick={install}>
-          {same ? "Update to latest build" : `Install ${engineLabel[engine]} ${version}`}
+          {same ? L("Aktualizuj do najnowszego buildu", "Update to latest build") : `${L("Zainstaluj", "Install")} ${engineLabel[engine]} ${version}`}
         </Button>
-        {running && <span className="pb-2.5 text-xs text-amber-300">Stop the server to change engines</span>}
+        {running && <span className="pb-2.5 text-xs text-amber-300">{L("Zatrzymaj serwer, żeby zmienić silnik", "Stop the server to change engines")}</span>}
       </div>
       <div className="mt-3">
         <DownloadProgress p={busy ? progress[`engine:${s.name}`] : undefined} />
@@ -106,7 +107,7 @@ function ModCard({ hit, state, onInstall }: { hit: ModHit; state: "idle" | "busy
         )}
         <div className="min-w-0 flex-1">
           <div className="truncate font-display text-[15px] font-semibold text-white">{hit.title}</div>
-          <div className="truncate text-[11.5px] text-slate-500">by {hit.author}</div>
+          <div className="truncate text-[11.5px] text-slate-500">{L("autor", "by")} {hit.author}</div>
           <div className="mt-0.5 flex items-center gap-1 text-[11px] text-neon-cyan">
             <Download className="h-3 w-3" /> {fmtCount(hit.downloads)}
           </div>
@@ -129,7 +130,7 @@ function ModCard({ hit, state, onInstall }: { hit: ModHit; state: "idle" | "busy
           icon={state === "busy" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : state === "done" ? <Check className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
           onClick={onInstall}
         >
-          {state === "busy" ? "Downloading..." : state === "done" ? "Installed ✓" : "Install"}
+          {state === "busy" ? L("Pobieram…", "Downloading…") : state === "done" ? L("Zainstalowano ✓", "Installed ✓") : L("Instaluj", "Install")}
         </Button>
       </div>
     </motion.div>
@@ -180,7 +181,7 @@ function Marketplace() {
     try {
       const file = await api.modrinthInstall(s.name, h.projectId);
       setStates((x) => ({ ...x, [h.projectId]: "done" }));
-      toast(`${h.title} installed → ${folder}/${file}`, "success");
+      toast(`${h.title} ${L("zainstalowany", "installed")} → ${folder}/${file}`, "success");
       loadInstalled();
     } catch (e) {
       setStates((x) => {
@@ -195,7 +196,7 @@ function Marketplace() {
   if (!supported)
     return (
       <GlassCard className="p-5">
-        <EmptyState icon={<Puzzle className="h-7 w-7" />} title="No plugin support on Vanilla" text="Switch to Paper, Purpur or Folia for plugins, or Fabric for mods, to use the Modrinth marketplace." />
+        <EmptyState icon={<Puzzle className="h-7 w-7" />} title={L("Vanilla nie obsługuje pluginów", "No plugin support on Vanilla")} text={L("Przejdź na Paper, Purpur lub Folia (pluginy) albo Fabric (mody), żeby korzystać z Modrinth.", "Switch to Paper, Purpur or Folia for plugins, or Fabric for mods, to use the Modrinth marketplace.")} />
       </GlassCard>
     );
 
@@ -203,9 +204,9 @@ function Marketplace() {
     <div className="space-y-4">
       <GlassCard className="p-5">
         <div className="mb-4 flex items-center gap-3">
-          <h3 className="font-display text-[15px] font-semibold text-white">Modrinth Marketplace</h3>
+          <h3 className="font-display text-[15px] font-semibold text-white">{L("Sklep Modrinth", "Modrinth Marketplace")}</h3>
           <Badge tone="cyan">
-            {folder === "mods" ? "Mods" : "Plugins"} for {engineLabel[s.engine]} {s.mcVersion}
+            {folder === "mods" ? L("Mody", "Mods") : L("Pluginy", "Plugins")} {L("dla", "for")} {engineLabel[s.engine]} {s.mcVersion}
           </Badge>
           <span className="ml-auto text-xs text-slate-500">{fmtCount(total)} compatible projects</span>
         </div>
@@ -214,7 +215,7 @@ function Marketplace() {
           <input
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            placeholder={`Search ${folder === "mods" ? "mods" : "plugins"} — e.g. LuckPerms, EssentialsX, Chunky…`}
+            placeholder={`${L("Szukaj", "Search")} ${folder === "mods" ? L("modów", "mods") : L("pluginów", "plugins")} — ${L("np.", "e.g.")} LuckPerms, EssentialsX, Chunky…`}
             className="h-12 w-full rounded-2xl border border-white/10 bg-black/30 pl-11 pr-4 text-sm outline-none transition focus:border-neon-purple/60 focus:shadow-[0_0_0_4px_rgba(168,85,247,.15)]"
           />
           {loading && <Loader2 className="absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-neon-cyan" />}
@@ -230,7 +231,7 @@ function Marketplace() {
               className={cx("relative rounded-full px-3.5 py-1.5 text-xs font-medium transition", cat === c.id ? "text-white" : "text-slate-400 hover:text-slate-200")}
             >
               {cat === c.id && <motion.div layoutId="catPill" transition={spring} className="absolute inset-0 rounded-full border border-neon-purple/50 bg-neon-purple/25 shadow-glow" />}
-              <span className="relative">{c.label}</span>
+              <span className="relative">{c.label()}</span>
             </button>
           ))}
         </div>
@@ -246,18 +247,18 @@ function Marketplace() {
           />
         ))}
       </motion.div>
-      {!loading && hits.length === 0 && <EmptyState icon={<Search className="h-6 w-6" />} title="Nothing found" text="Try a different search term or category." />}
+      {!loading && hits.length === 0 && <EmptyState icon={<Search className="h-6 w-6" />} title={L("Nic nie znaleziono", "Nothing found")} text={L("Spróbuj innej frazy albo kategorii.", "Try a different search term or category.")} />}
       {hits.length < total && hits.length > 0 && (
         <div className="flex justify-center">
           <Button variant="ghost" loading={loading} onClick={() => search(hits.length)}>
-            Load more
+            {L("Załaduj więcej", "Load more")}
           </Button>
         </div>
       )}
 
       <GlassCard className="p-5">
         <h3 className="mb-3 font-display text-[15px] font-semibold text-white">
-          Installed in /{folder} <span className="text-sm font-normal text-slate-500">({installed.length})</span>
+          {L("Zainstalowane w", "Installed in")} /{folder} <span className="text-sm font-normal text-slate-500">({installed.length})</span>
         </h3>
         <div className="grid grid-cols-1 gap-1.5 md:grid-cols-2">
           <AnimatePresence>
@@ -269,7 +270,7 @@ function Marketplace() {
               </motion.div>
             ))}
           </AnimatePresence>
-          {installed.length === 0 && <p className="text-xs text-slate-500">Nothing installed yet.</p>}
+          {installed.length === 0 && <p className="text-xs text-slate-500">{L("Jeszcze nic nie zainstalowano.", "Nothing installed yet.")}</p>}
         </div>
       </GlassCard>
     </div>
@@ -279,7 +280,7 @@ function Marketplace() {
 export function EnginesView() {
   return (
     <div>
-      <SectionTitle icon={<Puzzle className="h-5 w-5" />} title="Engines & Plugins" subtitle="Install server software and browse Modrinth for compatible add-ons" />
+      <SectionTitle icon={<Puzzle className="h-5 w-5" />} title={L("Silniki i pluginy", "Engines & Plugins")} subtitle={L("Instaluj silnik serwera i przeglądaj Modrinth w poszukiwaniu dodatków", "Install server software and browse Modrinth for compatible add-ons")} />
       <div className="space-y-5">
         <EngineInstaller />
         <Marketplace />

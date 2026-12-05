@@ -132,15 +132,14 @@ fn track_players(app: &AppHandle, server: &str, line: &str) {
 
 pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
     let state = app.state::<AppState>();
-    let meta = state.server_meta(name).ok_or("Unknown server")?;
-    let mut servers = state.servers.lock().await;
-    if servers.contains_key(name) {
-        return Err("Server is already running".into());
+    let meta = state.server_meta(name).ok_or_else(|| crate::tr("Nieznany serwer", "Unknown server"))?;
+    if state.servers.lock().await.contains_key(name) {
+        return Err(crate::tr("Serwer już działa", "Server is already running"));
     }
     let dir = server_path(name)?;
     let jar = dir.join(&meta.jar);
     if !jar.exists() {
-        return Err(format!("Server jar '{}' is missing — reinstall the engine in Engines & Plugins", meta.jar));
+        return Err(crate::tr(&format!("Brak pliku '{}' — zainstaluj ponownie silnik w zakładce Silniki i Pluginy", meta.jar), &format!("Server jar '{}' is missing — reinstall the engine in Engines & Plugins", meta.jar)));
     }
     let settings = state.settings();
 
@@ -151,15 +150,25 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
         if settings.auto_eula {
             std::fs::write(&eula, "# Accepted via Focus (https://aka.ms/MinecraftEULA)\neula=true\n").map_err(|e| e.to_string())?;
         } else {
-            return Err("The Minecraft EULA is not accepted. Enable “Auto-accept EULA” in settings or edit eula.txt.".into());
+            return Err(crate::tr("EULA Minecrafta nie została zaakceptowana. Włącz „Auto-akceptacja EULA” w ustawieniach lub edytuj eula.txt.", "The Minecraft EULA is not accepted. Enable “Auto-accept EULA” in settings or edit eula.txt."));
         }
     }
 
     let ram = meta.ram_mb.unwrap_or(settings.ram_mb).max(512);
-    let java = settings.java_path.clone().filter(|p| !p.trim().is_empty()).unwrap_or_else(|| "java".into());
-    let mut args: Vec<String> = vec![format!("-Xms{}M", (ram / 2).max(512)), format!("-Xmx{}M", ram)];
+    // Use the configured Java, otherwise auto-pick (or download) the version this MC release needs.
+    let java = match settings.java_path.clone().filter(|p| !p.trim().is_empty()) {
+        Some(p) => p,
+        None => crate::java::ensure_java(app, crate::java::required_java_for(&meta.mc_version)).await?.to_string_lossy().to_string(),
+    };
+    // Small initial heap: on 8 GB machines committing the full heap up-front causes stutter.
+    let mut args: Vec<String> = vec![format!("-Xms{}M", (ram / 4).clamp(512, 1024)), format!("-Xmx{}M", ram)];
     if settings.aikar_flags {
-        args.extend(AIKAR_FLAGS.iter().map(|s| s.to_string()));
+        args.extend(
+            AIKAR_FLAGS
+                .iter()
+                .filter(|f| !(settings.performance_mode && **f == "-XX:+AlwaysPreTouch"))
+                .map(|s| s.to_string()),
+        );
     }
     args.extend(settings.jvm_args.split_whitespace().map(|s| s.to_string()));
     args.push("-Dfile.encoding=UTF-8".into());
@@ -172,7 +181,11 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
 
-    let mut child = cmd.spawn().map_err(|e| format!("Failed to launch Java ({java}): {e}. Pick a Java installation in Settings."))?;
+    let mut servers = state.servers.lock().await;
+    if servers.contains_key(name) {
+        return Err(crate::tr("Serwer już działa", "Server is already running"));
+    }
+    let mut child = cmd.spawn().map_err(|e| crate::tr(&format!("Nie udało się uruchomić Javy ({java}): {e}. Wybierz instalację Javy w ustawieniach."), &format!("Failed to launch Java ({java}): {e}. Pick a Java installation in Settings.")))?;
     let pid = child.id().unwrap_or(0);
     let stdin = child.stdin.take().ok_or("no stdin")?;
     let stdout = child.stdout.take().ok_or("no stdout")?;
@@ -183,7 +196,7 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
 
     state.logs.lock().unwrap().insert(name.to_string(), VecDeque::new());
     set_status(app, name, "STARTING");
-    system_log(app, name, format!("Launching {} {} with {} MB RAM ({})", meta.engine, meta.mc_version, ram, java));
+    system_log(app, name, crate::tr(&format!("Uruchamiam {} {} z {} MB RAM ({})", meta.engine, meta.mc_version, ram, java), &format!("Launching {} {} with {} MB RAM ({})", meta.engine, meta.mc_version, ram, java)));
 
     // stdout reader
     {
@@ -225,7 +238,7 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
             let state = app.state::<AppState>();
             state.servers.lock().await.remove(&name);
             let code = status.map(|s| s.code().unwrap_or(-1)).unwrap_or(-1);
-            system_log(&app, &name, format!("Server process exited (code {code})"));
+            system_log(&app, &name, crate::tr(&format!("Proces serwera zakończony (kod {code})"), &format!("Server process exited (code {code})")));
             set_status(&app, &name, "OFFLINE");
         });
     }
@@ -236,7 +249,7 @@ pub async fn write_stdin(app: &AppHandle, name: &str, command: &str) -> Result<(
     let state = app.state::<AppState>();
     let stdin = {
         let servers = state.servers.lock().await;
-        servers.get(name).map(|s| s.stdin.clone()).ok_or("Server is not running")?
+        servers.get(name).map(|s| s.stdin.clone()).ok_or_else(|| crate::tr("Serwer nie działa", "Server is not running"))?
     };
     let cmd = command.trim().trim_start_matches('/');
     let mut s = stdin.lock().await;
@@ -266,7 +279,7 @@ pub async fn stop(app: &AppHandle, name: &str) -> Result<(), String> {
         }
         tokio::time::sleep(Duration::from_millis(500)).await;
     }
-    system_log(app, name, "Graceful stop timed out — force killing the JVM");
+    system_log(app, name, crate::tr("Łagodne zatrzymanie trwa za długo — ubijam proces JVM", "Graceful stop timed out — force killing the JVM"));
     kill_tree(pid);
     Ok(())
 }

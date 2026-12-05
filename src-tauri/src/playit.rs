@@ -58,7 +58,7 @@ pub async fn playit_start(app: AppHandle) -> Result<PlayitState, String> {
     cmd.arg("--stdout").current_dir(bin_dir()).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).env("PLAYIT_LOG", "info");
     #[cfg(windows)]
     cmd.creation_flags(CREATE_NO_WINDOW);
-    let mut child = cmd.spawn().map_err(|e| format!("Failed to start playit: {e}"))?;
+    let mut child = cmd.spawn().map_err(|e| format!("{}: {e}", crate::tr("Nie udało się uruchomić playit", "Failed to start playit")))?;
     let pid = child.id();
     let stdout = child.stdout.take().unwrap();
     let stderr = child.stderr.take().unwrap();

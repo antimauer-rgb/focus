@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { L } from "../lib/i18n";
 import { motion } from "framer-motion";
 import { Globe, KeyRound, Lock, Power, RefreshCw, Share2, ShieldCheck, Users } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -39,7 +40,7 @@ export function SftpView() {
       else {
         if (user !== st?.username || port !== st?.port) await api.sftpUpdateSettings(user, port, st?.exposePlayit ?? false);
         setSt(await api.sftpStart(s.name));
-        toast(`SFTP server online on port ${port}`, "success");
+        toast(L(`Serwer SFTP działa na porcie ${port}`, `SFTP server online on port ${port}`), "success");
         if (st?.exposePlayit && !playit?.running) api.playitStart().catch(() => {});
       }
     } catch (e) {
@@ -59,14 +60,14 @@ export function SftpView() {
 
   const running = !!st?.running;
   const boundElsewhere = running && st?.server !== s.name;
-  const host = lan ?? "your-ip";
+  const host = lan ?? L("twoje-ip", "your-ip");
   const details = st
-    ? `**Focus SFTP — ${st.server ?? s.name}**\nProtocol: SFTP\nHost: ${host}\nPort: ${st.port}\nUsername: ${st.username}\nPassword: ${st.password}\n(Connect with FileZilla or WinSCP)`
+    ? `**Focus SFTP — ${st.server ?? s.name}**\n${L("Protokół", "Protocol")}: SFTP\nHost: ${host}\nPort: ${st.port}\n${L("Użytkownik", "Username")}: ${st.username}\n${L("Hasło", "Password")}: ${st.password}\n(${L("Połącz się przez FileZillę albo WinSCP", "Connect with FileZilla or WinSCP")})`
     : "";
 
   return (
     <div>
-      <SectionTitle icon={<Share2 className="h-5 w-5" />} title="SFTP Share" subtitle="Give a friend secure file access to just this server — nothing else on your PC" />
+      <SectionTitle icon={<Share2 className="h-5 w-5" />} title={L("Udostępnianie SFTP", "SFTP Share")} subtitle={L("Daj kumplowi bezpieczny dostęp do plików tylko tego serwera — nic więcej z Twojego PC", "Give a friend secure file access to just this server — nothing else on your PC")} />
       <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-12 gap-5">
         <GlassCard glow={running ? "cyan" : null} className="col-span-12 p-6 xl:col-span-7">
           <div className="flex items-center gap-5">
@@ -83,32 +84,32 @@ export function SftpView() {
             </motion.button>
             <div className="flex-1">
               <div className="flex items-center gap-2">
-                <h2 className="font-display text-2xl font-semibold text-white">{running ? "SFTP is live" : "SFTP is off"}</h2>
-                <Badge tone={running ? "green" : "slate"}>{running ? "RUNNING" : "STOPPED"}</Badge>
+                <h2 className="font-display text-2xl font-semibold text-white">{running ? L("SFTP działa", "SFTP is live") : L("SFTP wyłączone", "SFTP is off")}</h2>
+                <Badge tone={running ? "green" : "slate"}>{running ? L("DZIAŁA", "RUNNING") : L("ZATRZYMANE", "STOPPED")}</Badge>
               </div>
               <p className="mt-1 text-sm text-slate-400">
                 {running ? (
                   <>
-                    Sharing <span className="text-white">Focus/servers/{st?.server}</span> on port <span className="font-mono text-neon-cyan">{st?.port}</span>
+                    {L("Udostępniam", "Sharing")} <span className="text-white">Focus/servers/{st?.server}</span> {L("na porcie", "on port")} <span className="font-mono text-neon-cyan">{st?.port}</span>
                   </>
                 ) : (
-                  <>Click the power button to share “{s.name}”.</>
+                  <>{L(`Kliknij przycisk zasilania, żeby udostępnić „${s.name}”.`, `Click the power button to share “${s.name}”.`)}</>
                 )}
               </p>
-              {boundElsewhere && <p className="mt-1 text-xs text-amber-300">Currently bound to “{st?.server}”. Restart to share “{s.name}” instead.</p>}
+              {boundElsewhere && <p className="mt-1 text-xs text-amber-300">{L(`Teraz udostępniany jest „${st?.server}”. Zrestartuj, żeby udostępnić „${s.name}”.`, `Currently bound to “${st?.server}”. Restart to share “${s.name}” instead.`)}</p>}
               <div className="mt-3 flex items-center gap-4 text-sm">
                 <div className="flex items-center gap-1.5 text-slate-300">
                   <Users className="h-4 w-4 text-neon-purple" />
-                  <span className="font-mono">{st?.clients ?? 0}</span> connected
+                  <span className="font-mono">{st?.clients ?? 0}</span> {L("połączonych", "connected")}
                 </div>
                 <div className="flex items-center gap-1.5 text-emerald-300/90">
-                  <ShieldCheck className="h-4 w-4" /> Chroot sandbox enforced
+                  <ShieldCheck className="h-4 w-4" /> {L("Izolacja chroot aktywna", "Chroot sandbox enforced")}
                 </div>
               </div>
             </div>
             <div className="flex flex-col gap-2">
               <Button variant={running ? "danger" : "cyan"} loading={busy} onClick={toggle}>
-                {running ? "Stop SFTP" : "Start SFTP"}
+                {running ? L("Zatrzymaj SFTP", "Stop SFTP") : L("Odpal SFTP", "Start SFTP")}
               </Button>
               {boundElsewhere && (
                 <Button
@@ -118,7 +119,7 @@ export function SftpView() {
                     setSt(await api.sftpStart(s.name));
                   }}
                 >
-                  Share this server
+                  {L("Udostępnij ten serwer", "Share this server")}
                 </Button>
               )}
             </div>
@@ -126,11 +127,11 @@ export function SftpView() {
         </GlassCard>
 
         <GlassCard className="col-span-12 p-5 xl:col-span-5">
-          <h3 className="mb-3 font-display text-[15px] font-semibold text-white">Credentials</h3>
+          <h3 className="mb-3 font-display text-[15px] font-semibold text-white">{L("Dane logowania", "Credentials")}</h3>
           <div className="space-y-3">
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <div>
-                <Label>Username</Label>
+                <Label>{L("Użytkownik", "Username")}</Label>
                 <Input value={user} onChange={(e) => setUser(e.target.value)} onBlur={() => saveSettings()} disabled={running} className="font-mono" />
               </div>
               <div>
@@ -139,7 +140,7 @@ export function SftpView() {
               </div>
             </div>
             <div>
-              <Label>Password</Label>
+              <Label>{L("Hasło", "Password")}</Label>
               <div className="flex gap-2">
                 <div className="relative flex-1">
                   <Lock className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
@@ -149,27 +150,27 @@ export function SftpView() {
                 <Button
                   variant="ghost"
                   disabled={running}
-                  title={running ? "Stop SFTP to change the password" : "Regenerate"}
+                  title={running ? L("Zatrzymaj SFTP, żeby zmienić hasło", "Stop SFTP to change the password") : L("Wygeneruj nowe", "Regenerate")}
                   icon={<RefreshCw className="h-4 w-4" />}
                   onClick={async () => {
                     setSt(await api.sftpRegeneratePassword());
-                    toast("New password generated", "success");
+                    toast(L("Wygenerowano nowe hasło", "New password generated"), "success");
                   }}
                 />
               </div>
             </div>
-            <CopyButton text={details} label="Copy SFTP Details" variant="primary" size="md" />
+            <CopyButton text={details} label={L("Kopiuj dane SFTP", "Copy SFTP Details")} variant="primary" size="md" />
           </div>
         </GlassCard>
 
         <GlassCard className="col-span-12 p-5 xl:col-span-6">
           <div className="mb-3 flex items-center gap-2">
             <KeyRound className="h-4 w-4 text-neon-cyan" />
-            <h3 className="font-display text-[15px] font-semibold text-white">Connection details</h3>
+            <h3 className="font-display text-[15px] font-semibold text-white">{L("Szczegóły połączenia", "Connection details")}</h3>
           </div>
           <div className="selectable space-y-1.5 rounded-xl border border-white/[0.06] bg-black/40 p-4 font-mono text-[12.5px] text-slate-300">
             <div>
-              <span className="text-slate-500">Protocol </span>SFTP (SSH File Transfer)
+              <span className="text-slate-500">{L("Protokół ", "Protocol ")}</span>SFTP (SSH File Transfer)
             </div>
             <div>
               <span className="text-slate-500">Host     </span>
@@ -180,30 +181,33 @@ export function SftpView() {
               {st?.port}
             </div>
             <div>
-              <span className="text-slate-500">User     </span>
+              <span className="text-slate-500">{L("Login    ", "User     ")}</span>
               {st?.username}
             </div>
           </div>
           <p className="mt-3 text-xs text-slate-500">
-            In FileZilla: File → Site Manager → New site → Protocol “SFTP”. Accept the host key on first connect. Allow Focus through Windows Firewall if prompted.
+            {L(
+              "W FileZilli: Plik → Menedżer stron → Nowa strona → Protokół „SFTP”. Przy pierwszym połączeniu zaakceptuj klucz hosta. Jeśli Windows zapyta, wpuść Focus przez zaporę.",
+              "In FileZilla: File → Site Manager → New site → Protocol “SFTP”. Accept the host key on first connect. Allow Focus through Windows Firewall if prompted.",
+            )}
           </p>
         </GlassCard>
 
         <GlassCard className="col-span-12 p-5 xl:col-span-6">
           <div className="mb-3 flex items-center gap-2">
             <Globe className="h-4 w-4 text-neon-purple" />
-            <h3 className="font-display text-[15px] font-semibold text-white">Internet access via Playit.gg</h3>
+            <h3 className="font-display text-[15px] font-semibold text-white">{L("Dostęp z internetu przez Playit.gg", "Internet access via Playit.gg")}</h3>
           </div>
           <div className="flex items-center gap-3">
             <div className="flex-1 text-sm text-slate-300">
-              Expose the SFTP port through your playit agent (starts it with SFTP)
-              <div className="text-xs text-slate-500">Then add a TCP tunnel → local port {st?.port} at playit.gg.</div>
+              {L("Wystaw port SFTP przez agenta Playit.gg (startuje razem z SFTP)", "Expose the SFTP port through your Playit.gg agent (starts it with SFTP)")}
+              <div className="text-xs text-slate-500">{L(`Potem dodaj tunel TCP → lokalny port ${st?.port} na Playit.gg.`, `Then add a TCP tunnel → local port ${st?.port} at Playit.gg.`)}</div>
             </div>
             <Toggle checked={!!st?.exposePlayit} onChange={(v) => saveSettings(v)} />
           </div>
           {st?.exposePlayit && (
             <div className="mt-3 space-y-2">
-              <Badge tone={playit?.running ? "green" : "slate"}>Agent {playit?.running ? "running" : "stopped"}</Badge>
+              <Badge tone={playit?.running ? "green" : "slate"}>{playit?.running ? L("Agent działa", "Agent running") : L("Agent zatrzymany", "Agent stopped")}</Badge>
               {playit?.addresses.map((a) => (
                 <div key={a} className="flex items-center gap-2 rounded-lg border border-white/[0.06] bg-black/30 px-3 py-2">
                   <span className="selectable flex-1 font-mono text-xs text-sky-200">{a}</span>
@@ -211,7 +215,7 @@ export function SftpView() {
                 </div>
               ))}
               <Button size="sm" variant="ghost" onClick={() => api.openUrl("https://playit.gg/account/tunnels")}>
-                Open playit.gg tunnels
+                {L("Otwórz tunele Playit.gg", "Open Playit.gg tunnels")}
               </Button>
             </div>
           )}

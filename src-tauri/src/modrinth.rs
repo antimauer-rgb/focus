@@ -43,7 +43,7 @@ pub struct SearchResult {
 
 #[tauri::command]
 pub async fn modrinth_search(state: State<'_, AppState>, server: String, query: String, category: Option<String>, offset: Option<u32>) -> Result<SearchResult, String> {
-    let meta = state.server_meta(&server).ok_or("Select a server first")?;
+    let meta = state.server_meta(&server).ok_or_else(|| crate::tr("Najpierw wybierz serwer", "Select a server first"))?;
     let Some((ptype, loaders, folder)) = loader_profile(&meta.engine) else {
         return Ok(SearchResult { hits: vec![], total: 0, supported: false, folder: String::new() });
     };
@@ -66,9 +66,9 @@ pub async fn modrinth_search(state: State<'_, AppState>, server: String, query: 
         .query(&[("query", query.as_str()), ("facets", facets_json.as_str()), ("limit", "30"), ("offset", off.as_str()), ("index", index)])
         .send()
         .await
-        .map_err(|e| format!("Modrinth unreachable: {e}"))?;
+        .map_err(|e| format!("{}: {e}", crate::tr("Modrinth nie odpowiada", "Modrinth unreachable")))?;
     if !resp.status().is_success() {
-        return Err(format!("Modrinth returned HTTP {}", resp.status()));
+        return Err(format!("Modrinth → HTTP {}", resp.status()));
     }
     let v: Value = resp.json().await.map_err(|e| e.to_string())?;
     let hits = v["hits"]
@@ -94,10 +94,10 @@ pub async fn modrinth_search(state: State<'_, AppState>, server: String, query: 
 #[tauri::command]
 pub async fn modrinth_install(app: AppHandle, server: String, project_id: String) -> Result<String, String> {
     let state = app.state::<AppState>();
-    let meta = state.server_meta(&server).ok_or("Unknown server")?;
-    let (_, loaders, folder) = loader_profile(&meta.engine).ok_or("This engine does not support plugins or mods")?;
+    let meta = state.server_meta(&server).ok_or_else(|| crate::tr("Nieznany serwer", "Unknown server"))?;
+    let (_, loaders, folder) = loader_profile(&meta.engine).ok_or_else(|| crate::tr("Ten silnik nie obsługuje pluginów ani modów", "This engine does not support plugins or mods"))?;
     if !project_id.chars().all(|c| c.is_ascii_alphanumeric()) {
-        return Err("Invalid project id".into());
+        return Err(crate::tr("Nieprawidłowe ID projektu", "Invalid project id"));
     }
     let id = format!("modrinth:{project_id}");
     let loaders_json = serde_json::to_string(&loaders).unwrap();
@@ -112,12 +112,12 @@ pub async fn modrinth_install(app: AppHandle, server: String, project_id: String
     let version = versions
         .as_array()
         .and_then(|a| a.iter().find(|v| v["version_type"] == "release").or(a.first()))
-        .ok_or_else(|| format!("No version compatible with {} {}", meta.engine, meta.mc_version))?;
-    let files = version["files"].as_array().ok_or("No files")?;
-    let file = files.iter().find(|f| f["primary"].as_bool().unwrap_or(false)).or(files.first()).ok_or("No files")?;
+        .ok_or_else(|| format!("{} {} {}", crate::tr("Brak wersji kompatybilnej z", "No version compatible with"), meta.engine, meta.mc_version))?;
+    let files = version["files"].as_array().ok_or_else(|| crate::tr("Brak plików", "No files"))?;
+    let file = files.iter().find(|f| f["primary"].as_bool().unwrap_or(false)).or(files.first()).ok_or_else(|| crate::tr("Brak plików", "No files"))?;
     let url = file["url"].as_str().ok_or("No url")?;
-    let filename = file["filename"].as_str().ok_or("No filename")?;
-    let safe = std::path::Path::new(filename).file_name().ok_or("Bad filename")?.to_string_lossy().to_string();
+    let filename = file["filename"].as_str().ok_or_else(|| crate::tr("Brak nazwy pliku", "No filename"))?;
+    let safe = std::path::Path::new(filename).file_name().ok_or_else(|| crate::tr("Zła nazwa pliku", "Bad filename"))?.to_string_lossy().to_string();
     let dest = server_path(&server)?.join(folder).join(&safe);
     if let Err(e) = download_file(&app, url, &dest, &id, &safe).await {
         emit_error(&app, &id, &safe, &e);
@@ -135,7 +135,7 @@ pub struct Installed {
 
 #[tauri::command]
 pub fn installed_addons(state: State<'_, AppState>, server: String) -> Result<Vec<Installed>, String> {
-    let meta = state.server_meta(&server).ok_or("Unknown server")?;
+    let meta = state.server_meta(&server).ok_or_else(|| crate::tr("Nieznany serwer", "Unknown server"))?;
     let Some((_, _, folder)) = loader_profile(&meta.engine) else { return Ok(vec![]) };
     let dir = server_path(&server)?.join(folder);
     let mut out = vec![];

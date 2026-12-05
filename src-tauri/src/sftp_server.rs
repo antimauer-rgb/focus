@@ -391,7 +391,7 @@ pub async fn sftp_start(app: AppHandle, server: String) -> Result<SftpStatus, St
     if let Some(rt) = state.sftp.lock().await.take() {
         rt.shutdown();
     }
-    let root = server_path(&server)?.canonicalize().map_err(|_| "Server folder not found".to_string())?;
+    let root = server_path(&server)?.canonicalize().map_err(|_| crate::tr("Nie znaleziono folderu serwera", "Server folder not found"))?;
     let settings = state.with_data(|d| d.sftp.clone());
     let key = host_key()?;
     let config = Arc::new(russh::server::Config {
@@ -401,7 +401,7 @@ pub async fn sftp_start(app: AppHandle, server: String) -> Result<SftpStatus, St
         keys: vec![key],
         ..Default::default()
     });
-    let listener = tokio::net::TcpListener::bind(("0.0.0.0", settings.port)).await.map_err(|e| format!("Port {} unavailable: {e}", settings.port))?;
+    let listener = tokio::net::TcpListener::bind(("0.0.0.0", settings.port)).await.map_err(|e| format!("{} {}: {e}", crate::tr("Port niedostępny", "Port unavailable"), settings.port))?;
     let clients = Arc::new(AtomicUsize::new(0));
     let sessions: Arc<std::sync::Mutex<Vec<JoinHandle<()>>>> = Default::default();
 
@@ -454,10 +454,10 @@ pub async fn sftp_stop(app: AppHandle) -> Result<SftpStatus, String> {
 pub async fn sftp_update_settings(state: State<'_, AppState>, username: String, port: u16, expose_playit: bool) -> Result<SftpStatus, String> {
     let username = username.trim().to_string();
     if username.is_empty() || !username.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
-        return Err("Username may only contain letters, numbers, '-' and '_'".into());
+        return Err(crate::tr("Nazwa użytkownika może zawierać tylko litery, cyfry, '-' i '_'", "Username may only contain letters, numbers, '-' and '_'"));
     }
     if port < 1024 {
-        return Err("Pick a port between 1024 and 65535".into());
+        return Err(crate::tr("Wybierz port od 1024 do 65535", "Pick a port between 1024 and 65535"));
     }
     state.mutate_data(|d| {
         d.sftp.username = username;

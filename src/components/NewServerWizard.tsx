@@ -1,7 +1,7 @@
-import { motion } from "framer-motion";
+import { L } from "../lib/i18n";
 import { Loader2, Rocket, ServerCog } from "lucide-react";
 import { useEffect, useState } from "react";
-import logo from "../assets/logo.png";
+import logo from "../assets/logo-256.png";
 import { api, errMsg, type Engine } from "../lib/api";
 import { play } from "../hooks/useSound";
 import { useApp } from "../store";
@@ -11,7 +11,7 @@ import { Button, Input, Label, Modal, ModalHeader, Select, Slider } from "./ui";
 
 export function NewServerWizard() {
   const { wizardOpen, setWizardOpen, settings, totalRamMb, refreshServers, setActive, toast, progress, setView } = useApp();
-  const [name, setName] = useState("My Server");
+  const [name, setName] = useState(L("Mój serwer", "My Server"));
   const [engine, setEngine] = useState<Engine>("paper");
   const [versions, setVersions] = useState<string[]>([]);
   const [version, setVersion] = useState("");
@@ -44,7 +44,7 @@ export function NewServerWizard() {
       await refreshServers();
       setActive(meta.name);
       setView("server");
-      toast(`Server “${meta.name}” is ready`, "success");
+      toast(L(`Serwer „${meta.name}” gotowy do gry!`, `Server “${meta.name}” is ready`), "success");
       setWizardOpen(false);
     } catch (e) {
       toast(errMsg(e), "error");
@@ -58,22 +58,22 @@ export function NewServerWizard() {
 
   return (
     <Modal open={wizardOpen} onClose={() => !busy && setWizardOpen(false)} wide>
-      <ModalHeader title="New Server" subtitle="Pick an engine and version — Focus downloads and configures it" icon={<ServerCog className="h-5 w-5" />} onClose={() => !busy && setWizardOpen(false)} />
+      <ModalHeader title={L("Nowy serwer", "New Server")} subtitle={L("Wybierz silnik i wersję — Focus wszystko pobierze i skonfiguruje", "Pick an engine and version — Focus downloads and configures it")} icon={<ServerCog className="h-5 w-5" />} onClose={() => !busy && setWizardOpen(false)} />
       <div className="max-h-[70vh] space-y-5 overflow-y-auto p-6">
         <div className="flex items-center gap-4 rounded-2xl border border-white/[0.07] bg-gradient-to-r from-neon-purple/10 to-transparent p-4">
-          <motion.img src={logo} className="h-14 w-14 rounded-2xl" animate={{ rotate: [0, -3, 3, 0] }} transition={{ duration: 4, repeat: Infinity }} draggable={false} />
+          <img src={logo} className="h-14 w-14 rounded-2xl" draggable={false} />
           <div className="flex-1">
-            <Label>Server name</Label>
+            <Label>{L("Nazwa serwera", "Server name")}</Label>
             <Input value={name} maxLength={48} onChange={(e) => setName(e.target.value)} placeholder="Survival SMP" />
           </div>
         </div>
         <div>
-          <Label>Engine</Label>
+          <Label>{L("Silnik", "Engine")}</Label>
           <EngineCards value={engine} onChange={setEngine} />
         </div>
         <div className="grid grid-cols-2 gap-5">
           <div>
-            <Label hint={loadingVersions ? "fetching…" : `${versions.length} available`}>Minecraft version</Label>
+            <Label hint={loadingVersions ? L("pobieram…", "fetching…") : `${versions.length} ${L("dostępnych", "available")}`}>{L("Wersja Minecrafta", "Minecraft version")}</Label>
             <div className="relative">
               <Select value={version} onChange={(e) => setVersion(e.target.value)} disabled={loadingVersions}>
                 {versions.map((v) => (
@@ -92,16 +92,16 @@ export function NewServerWizard() {
         </div>
         <DownloadProgress p={dl} />
         <p className="text-[11.5px] text-slate-500">
-          By creating a server you agree to the{" "}
+          {L("Tworząc serwer akceptujesz", "By creating a server you agree to the")}{" "}
           <button className="text-neon-cyan hover:underline" onClick={() => api.openUrl("https://aka.ms/MinecraftEULA")}>
             Minecraft EULA
           </button>
-          {settings.autoEula ? " (eula.txt is accepted automatically)." : "."}
+          {settings.autoEula ? L(" (eula.txt zaakceptujemy automatycznie).", " (eula.txt is accepted automatically).") : "."}
         </p>
       </div>
       <div className="flex justify-end gap-2 border-t border-white/[0.06] px-6 py-4">
         <Button variant="ghost" onClick={() => setWizardOpen(false)} disabled={busy}>
-          Cancel
+          {L("Anuluj", "Cancel")}
         </Button>
         <Button
           variant="primary"
@@ -113,7 +113,7 @@ export function NewServerWizard() {
             create();
           }}
         >
-          Create Server
+          {L("Stwórz serwer", "Create Server")}
         </Button>
       </div>
     </Modal>

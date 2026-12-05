@@ -1,13 +1,14 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { L } from "../lib/i18n";
 import { motion } from "framer-motion";
 import { Copy, Minus, Square, Wifi, WifiOff, X } from "lucide-react";
 import { useEffect, useState } from "react";
-import logo from "../assets/logo.png";
+import logo from "../assets/logo-256.png";
 import { api } from "../lib/api";
 import { play } from "../hooks/useSound";
 import { useApp } from "../store";
 import { cx, spring } from "./ui";
-import { StatusDot } from "./StatusDot";
+import { StatusDot, statusLabel } from "./StatusDot";
 
 function WinButton({ onClick, children, danger }: { onClick: () => void; children: React.ReactNode; danger?: boolean }) {
   return (
@@ -65,13 +66,13 @@ export function TitleBar() {
             <StatusDot status={status} size={8} />
             <span className="font-medium text-slate-200">{active.name}</span>
             <span className="text-slate-500">·</span>
-            <span className={cx("font-mono text-[11px]", status === "ONLINE" ? "text-emerald-300" : status === "OFFLINE" ? "text-slate-500" : "text-amber-300")}>{status}</span>
-            {status === "ONLINE" && <span className="text-slate-400">· {players} online</span>}
+            <span className={cx("font-mono text-[11px]", status === "ONLINE" ? "text-emerald-300" : status === "OFFLINE" ? "text-slate-500" : "text-amber-300")}>{statusLabel(status)}</span>
+            {status === "ONLINE" && <span className="text-slate-400">· {players} {L("graczy", "online")}</span>}
           </motion.div>
         )}
       </div>
       <div
-        title={online ? "Internet connection OK" : "No internet connection"}
+        title={online ? L("Połączenie z internetem OK", "Internet connection OK") : L("Brak internetu", "No internet connection")}
         className={cx("flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px]", online ? "text-emerald-300/90" : "text-rose-300")}
       >
         {online ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}

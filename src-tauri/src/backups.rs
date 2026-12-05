@@ -29,9 +29,9 @@ pub struct BackupInfo {
 
 fn backup_file(server: &str, file: &str) -> Result<PathBuf, String> {
     let s = sanitize_server_name(server)?;
-    let f = std::path::Path::new(file).file_name().ok_or("Invalid backup")?.to_string_lossy().to_string();
+    let f = std::path::Path::new(file).file_name().ok_or_else(|| crate::tr("Nieprawidłowa kopia zapasowa", "Invalid backup"))?.to_string_lossy().to_string();
     if !f.ends_with(".zip") {
-        return Err("Invalid backup".into());
+        return Err(crate::tr("Nieprawidłowa kopia zapasowa", "Invalid backup"));
     }
     Ok(backups_dir().join(s).join(f))
 }
@@ -43,7 +43,7 @@ fn emit(app: &AppHandle, p: BackupProgress) {
 pub async fn run_backup(app: &AppHandle, server: &str) -> Result<String, String> {
     let src = server_path(server)?;
     if !src.exists() {
-        return Err("Server folder not found".into());
+        return Err(crate::tr("Nie znaleziono folderu serwera", "Server folder not found"));
     }
     let state = app.state::<AppState>();
     // Flush the world to disk first if the server is running.
@@ -133,7 +133,7 @@ pub fn list_backups(server: String) -> Result<Vec<BackupInfo>, String> {
 pub async fn restore_backup(app: AppHandle, server: String, file: String) -> Result<(), String> {
     let state = app.state::<AppState>();
     if state.servers.lock().await.contains_key(&server) {
-        return Err("Stop the server before restoring a backup".into());
+        return Err(crate::tr("Zatrzymaj serwer przed przywróceniem kopii", "Stop the server before restoring a backup"));
     }
     let zip_path = backup_file(&server, &file)?;
     let dest = server_path(&server)?;

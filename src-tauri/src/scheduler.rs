@@ -38,16 +38,16 @@ fn due(rule: &ScheduleRule, now: chrono::DateTime<Local>) -> bool {
 
 async fn execute(app: &AppHandle, rule: &ScheduleRule) {
     let label = match rule.kind.as_str() {
-        "restart" => "Scheduled restart",
-        "backup" => "Scheduled backup",
-        _ => "Scheduled command",
+        "restart" => crate::tr("Zaplanowany restart", "Scheduled restart"),
+        "backup" => crate::tr("Zaplanowana kopia", "Scheduled backup"),
+        _ => crate::tr("Zaplanowana komenda", "Scheduled command"),
     };
-    crate::server_process::system_log(app, &rule.server, format!("⏱ {label} triggered"));
+    crate::server_process::system_log(app, &rule.server, format!("⏱ {label}"));
     let running = app.state::<AppState>().servers.lock().await.contains_key(&rule.server);
     let result = match rule.kind.as_str() {
         "restart" => {
             if running {
-                let _ = crate::server_process::write_stdin(app, &rule.server, "say Server restarting in 10 seconds…").await;
+                let _ = crate::server_process::write_stdin(app, &rule.server, &crate::tr("say Restart serwera za 10 sekund…", "say Server restarting in 10 seconds…")).await;
                 tokio::time::sleep(Duration::from_secs(10)).await;
                 crate::server_process::restart(app, &rule.server).await
             } else {
@@ -56,7 +56,7 @@ async fn execute(app: &AppHandle, rule: &ScheduleRule) {
         }
         "backup" => {
             if running {
-                let _ = crate::server_process::write_stdin(app, &rule.server, "say Backup starting…").await;
+                let _ = crate::server_process::write_stdin(app, &rule.server, &crate::tr("say Rozpoczynam kopię zapasową…", "say Backup starting…")).await;
             }
             crate::backups::run_backup(app, &rule.server).await.map(|_| ())
         }
@@ -107,16 +107,16 @@ pub fn list_schedules(state: State<'_, AppState>, server: String) -> Vec<Schedul
 #[tauri::command]
 pub fn save_schedule(state: State<'_, AppState>, mut rule: ScheduleRule) -> Result<ScheduleRule, String> {
     if !["restart", "backup", "command"].contains(&rule.kind.as_str()) || !["interval", "daily"].contains(&rule.mode.as_str()) {
-        return Err("Invalid rule".into());
+        return Err(crate::tr("Nieprawidłowa reguła", "Invalid rule"));
     }
     if rule.kind == "command" && rule.command.trim().is_empty() {
-        return Err("Enter a console command".into());
+        return Err(crate::tr("Wpisz komendę konsoli", "Enter a console command"));
     }
     if rule.mode == "interval" && rule.interval_minutes == 0 {
-        return Err("Interval must be at least 1 minute".into());
+        return Err(crate::tr("Interwał musi wynosić co najmniej 1 minutę", "Interval must be at least 1 minute"));
     }
     if rule.mode == "daily" && rule.time.split_once(':').is_none() {
-        return Err("Pick a time".into());
+        return Err(crate::tr("Wybierz godzinę", "Pick a time"));
     }
     state.mutate_data(|d| {
         if rule.id.is_empty() {

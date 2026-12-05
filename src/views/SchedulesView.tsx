@@ -1,4 +1,5 @@
 import { AnimatePresence, motion } from "framer-motion";
+import { getLang, L } from "../lib/i18n";
 import { Archive, CalendarClock, Pencil, Plus, RotateCw, Terminal, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Badge, Button, cx, EmptyState, GlassCard, Input, Label, Modal, ModalHeader, rise, SectionTitle, spring, stagger, Toggle } from "../components/ui";
@@ -7,23 +8,23 @@ import { fmtDate } from "../lib/format";
 import { play } from "../hooks/useSound";
 import { useApp } from "../store";
 
-const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const days = () => (getLang() === "en" ? ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"] : ["Pn", "Wt", "Śr", "Cz", "Pt", "Sb", "Nd"]);
 const KINDS = [
-  { id: "restart" as const, label: "Auto-Restart", icon: RotateCw, color: "text-amber-300" },
-  { id: "backup" as const, label: "Auto-Backup", icon: Archive, color: "text-neon-purple" },
-  { id: "command" as const, label: "Console Command", icon: Terminal, color: "text-neon-cyan" },
+  { id: "restart" as const, label: () => L("Auto-restart", "Auto-Restart"), icon: RotateCw, color: "text-amber-300" },
+  { id: "backup" as const, label: () => L("Auto-kopia", "Auto-Backup"), icon: Archive, color: "text-neon-purple" },
+  { id: "command" as const, label: () => L("Komenda konsoli", "Console Command"), icon: Terminal, color: "text-neon-cyan" },
 ];
 
-const blank = (server: string): ScheduleRule => ({ id: "", server, kind: "backup", command: "say Server backup starting!", mode: "interval", intervalMinutes: 360, time: "04:00", days: [], enabled: true, lastRun: null });
+const blank = (server: string): ScheduleRule => ({ id: "", server, kind: "backup", command: L("say Startuje kopia zapasowa serwera!", "say Server backup starting!"), mode: "interval", intervalMinutes: 360, time: "04:00", days: [], enabled: true, lastRun: null });
 
 function describe(r: ScheduleRule) {
   if (r.mode === "interval") {
     const h = Math.floor(r.intervalMinutes / 60);
     const m = r.intervalMinutes % 60;
-    return `Every ${h ? `${h}h` : ""}${m ? ` ${m}m` : ""}`.trim();
+    return `${L("Co", "Every")} ${h ? `${h}h` : ""}${m ? ` ${m}m` : ""}`.trim();
   }
-  const days = r.days.length === 0 || r.days.length === 7 ? "every day" : r.days.sort().map((d) => DAYS[d]).join(", ");
-  return `At ${r.time}, ${days}`;
+  const d = r.days.length === 0 || r.days.length === 7 ? L("codziennie", "every day") : [...r.days].sort().map((x) => days()[x]).join(", ");
+  return `${L("O", "At")} ${r.time}, ${d}`;
 }
 
 export function SchedulesView() {
@@ -54,17 +55,17 @@ export function SchedulesView() {
     <div>
       <SectionTitle
         icon={<CalendarClock className="h-5 w-5" />}
-        title="Schedules"
-        subtitle="Automated restarts, backups and console commands while Focus is open"
+        title={L("Harmonogram", "Schedules")}
+        subtitle={L("Automatyczne restarty, kopie i komendy, dopóki Focus jest otwarty", "Automated restarts, backups and console commands while Focus is open")}
         right={
           <Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEdit(blank(s.name))}>
-            New rule
+            {L("Nowa reguła", "New rule")}
           </Button>
         }
       />
       {rules.length === 0 ? (
         <GlassCard className="p-5">
-          <EmptyState icon={<CalendarClock className="h-6 w-6" />} title="No scheduled tasks" text="Create a rule to restart nightly, back up every few hours, or broadcast messages." action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEdit(blank(s.name))}>New rule</Button>} />
+          <EmptyState icon={<CalendarClock className="h-6 w-6" />} title={L("Brak zaplanowanych zadań", "No scheduled tasks")} text={L("Dodaj regułę: nocny restart, kopia co kilka godzin albo ogłoszenia na czacie.", "Create a rule to restart nightly, back up every few hours, or broadcast messages.")} action={<Button variant="primary" icon={<Plus className="h-4 w-4" />} onClick={() => setEdit(blank(s.name))}>{L("Nowa reguła", "New rule")}</Button>} />
         </GlassCard>
       ) : (
         <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-1 gap-3 xl:grid-cols-2">
@@ -80,12 +81,12 @@ export function SchedulesView() {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
-                          <span className="font-display text-[15px] font-semibold text-white">{k.label}</span>
-                          <Badge tone={r.mode === "interval" ? "cyan" : "purple"}>{r.mode === "interval" ? "Interval" : "Daily"}</Badge>
+                          <span className="font-display text-[15px] font-semibold text-white">{k.label()}</span>
+                          <Badge tone={r.mode === "interval" ? "cyan" : "purple"}>{r.mode === "interval" ? L("Interwał", "Interval") : L("Codziennie", "Daily")}</Badge>
                         </div>
                         <div className="mt-0.5 text-sm text-slate-300">{describe(r)}</div>
                         {r.kind === "command" && <div className="mt-1 truncate font-mono text-xs text-neon-cyan">/{r.command.replace(/^\//, "")}</div>}
-                        <div className="mt-1 text-[11px] text-slate-500">{r.lastRun ? `Last run ${fmtDate(r.lastRun * 1000)}` : "Not run yet"}</div>
+                        <div className="mt-1 text-[11px] text-slate-500">{r.lastRun ? `${L("Ostatnio", "Last run")} ${fmtDate(r.lastRun * 1000)}` : L("Jeszcze nie odpalone", "Not run yet")}</div>
                       </div>
                       <div className="flex flex-col items-end gap-2">
                         <Toggle checked={r.enabled} onChange={(v) => save({ ...r, enabled: v })} />
@@ -127,11 +128,11 @@ function RuleEditor({ rule, onClose, onSave }: { rule: ScheduleRule | null; onCl
 
   return (
     <Modal open={!!rule} onClose={onClose}>
-      <ModalHeader title={rule?.id ? "Edit rule" : "New scheduled rule"} icon={<CalendarClock className="h-5 w-5" />} onClose={onClose} />
+      <ModalHeader title={rule?.id ? L("Edytuj regułę", "Edit rule") : L("Nowa reguła", "New scheduled rule")} icon={<CalendarClock className="h-5 w-5" />} onClose={onClose} />
       {r && (
         <div className="space-y-5 p-6">
           <div>
-            <Label>Action</Label>
+            <Label>{L("Akcja", "Action")}</Label>
             <div className="grid grid-cols-3 gap-2">
               {KINDS.map((k) => (
                 <button
@@ -143,24 +144,24 @@ function RuleEditor({ rule, onClose, onSave }: { rule: ScheduleRule | null; onCl
                   className={cx("relative flex flex-col items-center gap-1.5 rounded-xl border p-3 text-xs transition", r.kind === k.id ? "border-neon-purple/60 bg-neon-purple/15 text-white" : "border-white/10 text-slate-400 hover:border-white/25")}
                 >
                   <k.icon className={cx("h-5 w-5", k.color)} />
-                  {k.label}
+                  {k.label()}
                 </button>
               ))}
             </div>
           </div>
           {r.kind === "command" && (
             <div>
-              <Label>Console command</Label>
-              <Input className="font-mono" value={r.command} onChange={(e) => upd({ command: e.target.value })} placeholder="/say Server backup starting!" />
+              <Label>{L("Komenda konsoli", "Console command")}</Label>
+              <Input className="font-mono" value={r.command} onChange={(e) => upd({ command: e.target.value })} placeholder={L("/say Startuje kopia zapasowa!", "/say Server backup starting!")} />
             </div>
           )}
           <div>
-            <Label>Trigger</Label>
+            <Label>{L("Kiedy", "Trigger")}</Label>
             <div className="grid grid-cols-2 rounded-xl border border-white/10 bg-black/30 p-1">
               {(["interval", "daily"] as const).map((m) => (
                 <button key={m} onClick={() => upd({ mode: m })} className={cx("relative h-9 rounded-lg text-sm", r.mode === m ? "text-white" : "text-slate-400")}>
                   {r.mode === m && <motion.div layoutId="ruleMode" transition={spring} className="absolute inset-0 rounded-lg bg-gradient-to-r from-neon-purple/35 to-neon-cyan/20" />}
-                  <span className="relative">{m === "interval" ? "Every X hours/minutes" : "Daily at time"}</span>
+                  <span className="relative">{m === "interval" ? L("Co X godzin/minut", "Every X hours/minutes") : L("Codziennie o godzinie", "Daily at time")}</span>
                 </button>
               ))}
             </div>
@@ -168,24 +169,24 @@ function RuleEditor({ rule, onClose, onSave }: { rule: ScheduleRule | null; onCl
           {r.mode === "interval" ? (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <Label>Hours</Label>
+                <Label>{L("Godziny", "Hours")}</Label>
                 <Input type="number" min={0} max={168} value={hours} onChange={(e) => upd({ intervalMinutes: Math.max(0, Number(e.target.value)) * 60 + mins })} />
               </div>
               <div>
-                <Label>Minutes</Label>
+                <Label>{L("Minuty", "Minutes")}</Label>
                 <Input type="number" min={0} max={59} value={mins} onChange={(e) => upd({ intervalMinutes: hours * 60 + Math.min(59, Math.max(0, Number(e.target.value))) })} />
               </div>
             </div>
           ) : (
             <div className="space-y-3">
               <div className="w-40">
-                <Label>Time</Label>
+                <Label>{L("Godzina", "Time")}</Label>
                 <Input type="time" value={r.time} onChange={(e) => upd({ time: e.target.value })} />
               </div>
               <div>
-                <Label hint="none selected = every day">Days</Label>
+                <Label hint={L("nic nie zaznaczone = codziennie", "none selected = every day")}>{L("Dni", "Days")}</Label>
                 <div className="flex gap-1.5">
-                  {DAYS.map((d, i) => {
+                  {days().map((d, i) => {
                     const on = r.days.includes(i);
                     return (
                       <motion.button
@@ -206,15 +207,15 @@ function RuleEditor({ rule, onClose, onSave }: { rule: ScheduleRule | null; onCl
             </div>
           )}
           <div className="flex items-center justify-between">
-            <span className="text-sm text-slate-300">Enabled</span>
+            <span className="text-sm text-slate-300">{L("Włączona", "Enabled")}</span>
             <Toggle checked={r.enabled} onChange={(v) => upd({ enabled: v })} />
           </div>
         </div>
       )}
       <div className="flex justify-end gap-2 border-t border-white/[0.06] px-6 py-4">
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{L("Anuluj", "Cancel")}</Button>
         <Button variant="primary" onClick={() => r && onSave(r)}>
-          Save rule
+          {L("Zapisz regułę", "Save rule")}
         </Button>
       </div>
     </Modal>

@@ -120,3 +120,25 @@ select option {
   background-clip: text;
   color: transparent;
 }
+
+/* ---------- Performance mode (weak PCs / 8 GB RAM) ----------
+   Kills every live GPU blur and infinite animation; the wallpaper is pre-blurred once on a canvas. */
+.perf *,
+.perf *::before,
+.perf *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  filter: none !important;
+}
+.perf .shimmer,
+.perf .grid-bg,
+.perf .scanlines {
+  display: none !important;
+}
+.perf .conic-ring {
+  animation: none !important;
+}
+.perf .animate-pulse,
+.perf .animate-ping {
+  animation: none !important;
+}

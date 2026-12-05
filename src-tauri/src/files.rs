@@ -23,7 +23,7 @@ pub fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
             Component::Normal(c) => {
                 let s = c.to_string_lossy();
                 if s.contains(':') {
-                    return Err("Invalid path".into());
+                    return Err(crate::tr("Nieprawidłowa ścieżka", "Invalid path"));
                 }
                 out.push(c)
             }
@@ -33,7 +33,7 @@ pub fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
                 }
             }
             Component::CurDir => {}
-            _ => return Err("Invalid path".into()),
+            _ => return Err(crate::tr("Nieprawidłowa ścieżka", "Invalid path")),
         }
     }
     // Canonicalize the deepest existing ancestor and make sure it's still within root.
@@ -42,7 +42,7 @@ pub fn safe_join(root: &Path, rel: &str) -> Result<PathBuf, String> {
         if probe.exists() {
             let canon = probe.canonicalize().map_err(|e| e.to_string())?;
             if !canon.starts_with(root) {
-                return Err("Access denied: path escapes the server folder".into());
+                return Err(crate::tr("Odmowa dostępu: ścieżka wychodzi poza folder serwera", "Access denied: path escapes the server folder"));
             }
             break;
         }
@@ -88,7 +88,7 @@ pub fn read_text_file(server: String, path: String) -> Result<String, String> {
     let (_, p) = resolve(&server, &path)?;
     let md = std::fs::metadata(&p).map_err(|e| e.to_string())?;
     if md.len() > 5 * 1024 * 1024 {
-        return Err("File is too large to edit here (> 5 MB)".into());
+        return Err(crate::tr("Plik jest za duży do edycji tutaj (> 5 MB)", "File is too large to edit here (> 5 MB)"));
     }
     let bytes = std::fs::read(&p).map_err(|e| e.to_string())?;
     Ok(String::from_utf8_lossy(&bytes).to_string())
@@ -98,7 +98,7 @@ pub fn read_text_file(server: String, path: String) -> Result<String, String> {
 pub fn write_text_file(server: String, path: String, content: String) -> Result<(), String> {
     let (root, p) = resolve(&server, &path)?;
     if p == root {
-        return Err("Invalid file".into());
+        return Err(crate::tr("Nieprawidłowy plik", "Invalid file"));
     }
     std::fs::write(&p, content).map_err(|e| e.to_string())
 }
@@ -114,10 +114,10 @@ pub fn rename_path(server: String, from: String, to: String) -> Result<(), Strin
     let (root, a) = resolve(&server, &from)?;
     let (_, b) = resolve(&server, &to)?;
     if a == root || b == root {
-        return Err("Cannot rename the server root".into());
+        return Err(crate::tr("Nie można zmienić nazwy głównego folderu serwera", "Cannot rename the server root"));
     }
     if b.exists() {
-        return Err("A file with that name already exists".into());
+        return Err(crate::tr("Plik o tej nazwie już istnieje", "A file with that name already exists"));
     }
     std::fs::rename(&a, &b).map_err(|e| e.to_string())
 }
@@ -126,7 +126,7 @@ pub fn rename_path(server: String, from: String, to: String) -> Result<(), Strin
 pub fn delete_path(server: String, path: String) -> Result<(), String> {
     let (root, p) = resolve(&server, &path)?;
     if p == root {
-        return Err("Cannot delete the server root".into());
+        return Err(crate::tr("Nie można usunąć głównego folderu serwera", "Cannot delete the server root"));
     }
     if p.is_dir() {
         std::fs::remove_dir_all(&p).map_err(|e| e.to_string())
@@ -155,7 +155,7 @@ pub async fn upload_files(server: String, path: String, sources: Vec<String>) ->
         let mut n = 0;
         for s in sources {
             let src = PathBuf::from(&s);
-            let name = src.file_name().ok_or("Invalid source")?;
+            let name = src.file_name().ok_or_else(|| crate::tr("Nieprawidłowe źródło", "Invalid source"))?;
             copy_recursive(&src, &dir.join(name)).map_err(|e| format!("{}: {e}", src.display()))?;
             n += 1;
         }

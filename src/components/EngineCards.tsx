@@ -1,15 +1,16 @@
 import { motion } from "framer-motion";
+import { L } from "../lib/i18n";
 import { Box, Feather, Gem, Layers, Rocket } from "lucide-react";
 import type { Engine } from "../lib/api";
 import { play } from "../hooks/useSound";
 import { cx, rise, spring, stagger } from "./ui";
 
-export const ENGINES: { id: Engine; name: string; desc: string; icon: typeof Box; color: string; addons: string }[] = [
-  { id: "paper", name: "Paper", desc: "High-performance Spigot fork. Best for plugins.", icon: Layers, color: "from-sky-400/30 to-blue-600/20", addons: "Plugins" },
-  { id: "purpur", name: "Purpur", desc: "Paper + tons of gameplay config options.", icon: Gem, color: "from-fuchsia-400/30 to-purple-700/20", addons: "Plugins" },
-  { id: "fabric", name: "Fabric", desc: "Lightweight modding loader for mods.", icon: Feather, color: "from-amber-300/30 to-orange-600/20", addons: "Mods" },
-  { id: "vanilla", name: "Vanilla", desc: "Official Mojang server, untouched.", icon: Box, color: "from-emerald-400/30 to-green-700/20", addons: "Datapacks" },
-  { id: "folia", name: "Folia", desc: "Regionised multithreading for huge servers.", icon: Rocket, color: "from-cyan-300/30 to-teal-700/20", addons: "Folia plugins" },
+export const ENGINES: { id: Engine; name: string; desc: () => string; icon: typeof Box; color: string; addons: () => string }[] = [
+  { id: "paper", name: "Paper", desc: () => L("Wydajny fork Spigota. Najlepszy pod pluginy.", "High-performance Spigot fork. Best for plugins."), icon: Layers, color: "from-sky-400/30 to-blue-600/20", addons: () => L("Pluginy", "Plugins") },
+  { id: "purpur", name: "Purpur", desc: () => L("Paper + masa dodatkowych opcji rozgrywki.", "Paper + tons of gameplay config options."), icon: Gem, color: "from-fuchsia-400/30 to-purple-700/20", addons: () => L("Pluginy", "Plugins") },
+  { id: "fabric", name: "Fabric", desc: () => L("Lekki loader do modów.", "Lightweight modding loader for mods."), icon: Feather, color: "from-amber-300/30 to-orange-600/20", addons: () => L("Mody", "Mods") },
+  { id: "vanilla", name: "Vanilla", desc: () => L("Oficjalny serwer Mojang, czysty jak łza.", "Official Mojang server, untouched."), icon: Box, color: "from-emerald-400/30 to-green-700/20", addons: () => L("Datapacki", "Datapacks") },
+  { id: "folia", name: "Folia", desc: () => L("Wielowątkowość regionów dla ogromnych serwerów.", "Regionised multithreading for huge servers."), icon: Rocket, color: "from-cyan-300/30 to-teal-700/20", addons: () => L("Pluginy Folia", "Folia plugins") },
 ];
 
 export function EngineCards({ value, onChange, compact }: { value: Engine; onChange: (e: Engine) => void; compact?: boolean }) {
@@ -41,8 +42,8 @@ export function EngineCards({ value, onChange, compact }: { value: Engine; onCha
                 <Icon className="h-5 w-5 text-white" />
               </div>
               <div className="font-display text-[15px] font-semibold text-white">{e.name}</div>
-              {!compact && <div className="mt-1 text-[11.5px] leading-snug text-slate-300/80">{e.desc}</div>}
-              <div className="mt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{e.addons}</div>
+              {!compact && <div className="mt-1 text-[11.5px] leading-snug text-slate-300/80">{e.desc()}</div>}
+              <div className="mt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-400">{e.addons()}</div>
             </div>
             {sel && <motion.div layoutId={compact ? "engineSelC" : "engineSel"} transition={spring} className="absolute right-3 top-3 h-2.5 w-2.5 rounded-full bg-neon-cyan shadow-[0_0_12px_rgba(56,189,248,1)]" />}
           </motion.button>

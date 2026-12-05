@@ -1,3 +1,4 @@
+import { getLang } from "./i18n";
 export const fmtCount = (n: number) =>
   n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}K` : `${n}`;
 
@@ -15,7 +16,7 @@ export const fmtUptime = (ms: number) => {
 };
 
 export const fmtDate = (ms: number) =>
-  new Date(ms).toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+  new Date(ms).toLocaleString(getLang() === "en" ? "en-US" : "pl-PL", { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 
 export const engineLabel: Record<string, string> = { paper: "Paper", purpur: "Purpur", folia: "Folia", fabric: "Fabric", vanilla: "Vanilla" };
 

@@ -2,6 +2,7 @@ import { AnimatePresence, motion, type HTMLMotionProps } from "framer-motion";
 import { Check, Copy, Loader2, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
 import { play } from "../hooks/useSound";
+import { L } from "../lib/i18n";
 import { useApp } from "../store";
 
 export const spring = { type: "spring", stiffness: 350, damping: 28 } as const;
@@ -11,8 +12,8 @@ export const stagger = {
   show: { transition: { staggerChildren: 0.04 } },
 };
 export const rise = {
-  hidden: { opacity: 0, y: 10, filter: "blur(4px)" },
-  show: { opacity: 1, y: 0, filter: "blur(0px)", transition: spring },
+  hidden: { opacity: 0, y: 10 },
+  show: { opacity: 1, y: 0, transition: spring },
 };
 
 export function cx(...c: (string | false | null | undefined)[]) {
@@ -191,15 +192,13 @@ export function Modal({ open, onClose, children, className, wide }: { open: bool
           exit={{ opacity: 0 }}
         >
           <motion.div
-            className="absolute inset-0 bg-black/55 backdrop-blur-md"
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
             onClick={onClose}
-            initial={{ backdropFilter: "blur(0px)" }}
-            animate={{ backdropFilter: "blur(12px)" }}
           />
           <motion.div
-            initial={{ opacity: 0, scale: 0.94, y: 16, filter: "blur(8px)" }}
-            animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
-            exit={{ opacity: 0, scale: 0.96, y: 10, filter: "blur(6px)" }}
+            initial={{ opacity: 0, scale: 0.95, y: 16 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.97, y: 10 }}
             transition={spring}
             className={cx(
               "relative max-h-full w-full overflow-hidden rounded-3xl border border-white/10 bg-obsidian-900/90 shadow-[0_30px_80px_-20px_rgba(0,0,0,.9),0_0_0_1px_rgba(168,85,247,.15)] backdrop-blur-2xl",
@@ -240,10 +239,10 @@ export function CopyButton({ text, label, size = "sm", variant = "ghost" }: { te
         try {
           await navigator.clipboard.writeText(text);
           setDone(true);
-          toast("Copied to clipboard", "success");
+          toast(L("Skopiowano do schowka", "Copied to clipboard"), "success");
           setTimeout(() => setDone(false), 1400);
         } catch {
-          toast("Clipboard unavailable", "error");
+          toast(L("Schowek niedostępny", "Clipboard unavailable"), "error");
         }
       }}
     >

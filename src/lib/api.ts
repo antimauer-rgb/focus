@@ -8,6 +8,9 @@ export interface Profile {
   username: string;
   avatar: string | null;
   localOnly: boolean;
+  premium: boolean;
+  uuid: string | null;
+  remember: boolean;
   created: string;
 }
 
@@ -22,6 +25,10 @@ export interface Settings {
   blur: number;
   glow: boolean;
   minimizeToTray: boolean;
+  language: "pl" | "en";
+  performanceMode: boolean;
+  clientRamMb: number;
+  perfAutoSet: boolean;
 }
 
 export interface ServerMeta {
@@ -106,11 +113,26 @@ export interface ScheduleRule {
   lastRun: number | null;
 }
 
+export interface ClientState {
+  state: "idle" | "preparing" | "running";
+  stage: string;
+  done: number;
+  total: number;
+  version: string | null;
+  error: string | null;
+  mods: string[];
+  shaders: string[];
+}
+
 export const api = {
   // auth
   listProfiles: () => invoke<Profile[]>("list_profiles"),
-  register: (username: string, password: string) => invoke<Profile>("register", { username, password }),
-  login: (username: string, password: string) => invoke<Profile>("login", { username, password }),
+  register: (username: string, password: string, remember: boolean) => invoke<Profile>("register", { username, password, remember }),
+  login: (username: string, password: string, remember: boolean) => invoke<Profile>("login", { username, password, remember }),
+  autoLogin: () => invoke<Profile | null>("auto_login"),
+  loginSaved: (id: string) => invoke<Profile>("login_saved", { id }),
+  removeProfile: (id: string) => invoke<void>("remove_profile", { id }),
+  msLogin: () => invoke<Profile>("ms_login"),
   continueLocal: () => invoke<Profile>("continue_local"),
   switchProfile: (id: string) => invoke<Profile>("switch_profile", { id }),
   updateProfile: (id: string, username?: string, avatar?: string) => invoke<Profile>("update_profile", { id, username, avatar }),
@@ -171,6 +193,10 @@ export const api = {
   sftpStop: () => invoke<SftpStatus>("sftp_stop"),
   sftpUpdateSettings: (username: string, port: number, exposePlayit: boolean) => invoke<SftpStatus>("sftp_update_settings", { username, port, exposePlayit }),
   sftpRegeneratePassword: () => invoke<SftpStatus>("sftp_regenerate_password"),
+  // minecraft client
+  launchMinecraft: (server: string) => invoke<void>("launch_minecraft", { server }),
+  killMinecraft: () => invoke<void>("kill_minecraft"),
+  clientStatus: () => invoke<ClientState>("client_status"),
   // scheduler
   listSchedules: (server: string) => invoke<ScheduleRule[]>("list_schedules", { server }),
   saveSchedule: (rule: ScheduleRule) => invoke<ScheduleRule>("save_schedule", { rule }),

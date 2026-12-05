@@ -18,9 +18,9 @@ pub fn http() -> reqwest::Client {
 }
 
 async fn get_json(url: &str) -> Result<Value, String> {
-    let r = http().get(url).send().await.map_err(|e| format!("Network error: {e}"))?;
+    let r = http().get(url).send().await.map_err(|e| format!("{}: {e}", crate::tr("Błąd sieci", "Network error")))?;
     if !r.status().is_success() {
-        return Err(format!("{} returned HTTP {}", url, r.status()));
+        return Err(format!("{} → HTTP {}", url, r.status()));
     }
     r.json::<Value>().await.map_err(|e| e.to_string())
 }
@@ -40,9 +40,9 @@ pub struct Progress {
 
 /// Streams `url` into `dest`, emitting `download-progress` events.
 pub async fn download_file(app: &AppHandle, url: &str, dest: &Path, id: &str, label: &str) -> Result<u64, String> {
-    let resp = http().get(url).send().await.map_err(|e| format!("Download failed: {e}"))?;
+    let resp = http().get(url).send().await.map_err(|e| format!("{}: {e}", crate::tr("Pobieranie nie powiodło się", "Download failed")))?;
     if !resp.status().is_success() {
-        return Err(format!("Download failed: HTTP {}", resp.status()));
+        return Err(format!("{}: HTTP {}", crate::tr("Pobieranie nie powiodło się", "Download failed"), resp.status()));
     }
     let total = resp.content_length().unwrap_or(0);
     if let Some(parent) = dest.parent() {
@@ -133,7 +133,7 @@ async fn papermc_download(project: &str, version: &str) -> Result<(String, Strin
         }
     }
     let builds = get_json(&format!("https://api.papermc.io/v2/projects/{project}/versions/{version}/builds")).await?;
-    let last = builds["builds"].as_array().and_then(|a| a.last()).ok_or("No builds found for this version")?;
+    let last = builds["builds"].as_array().and_then(|a| a.last()).ok_or_else(|| crate::tr("Brak buildów dla tej wersji", "No builds found for this version"))?;
     let build = last["build"].as_u64().ok_or("bad build")?;
     let file = last.pointer("/downloads/application/name").and_then(|x| x.as_str()).ok_or("bad build download")?;
     Ok((format!("https://api.papermc.io/v2/projects/{project}/versions/{version}/builds/{build}/downloads/{file}"), build.to_string()))
@@ -157,7 +157,7 @@ pub async fn engine_versions(engine: String) -> Result<Vec<String>, String> {
             let v = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").await?;
             Ok(v["versions"].as_array().ok_or("bad response")?.iter().filter(|x| x["type"] == "release").filter_map(|x| x["id"].as_str().map(String::from)).collect())
         }
-        _ => Err("Unknown engine".into()),
+        _ => Err(crate::tr("Nieznany silnik", "Unknown engine")),
     }
 }
 
@@ -179,25 +179,25 @@ async fn resolve_download(engine: &str, version: &str) -> Result<(String, String
                 .as_array()
                 .and_then(|a| a.iter().find(|x| x.pointer("/loader/stable").and_then(|s| s.as_bool()).unwrap_or(false)).or(a.first()))
                 .and_then(|x| x.pointer("/loader/version").and_then(|s| s.as_str()))
-                .ok_or("No Fabric loader for this version")?
+                .ok_or_else(|| crate::tr("Brak Fabric Loadera dla tej wersji", "No Fabric loader for this version"))?
                 .to_string();
             let installers = get_json("https://meta.fabricmc.net/v2/versions/installer").await?;
             let installer = installers
                 .as_array()
                 .and_then(|a| a.iter().find(|x| x["stable"].as_bool().unwrap_or(false)).or(a.first()))
                 .and_then(|x| x["version"].as_str())
-                .ok_or("No Fabric installer")?
+                .ok_or_else(|| crate::tr("Brak instalatora Fabric", "No Fabric installer"))?
                 .to_string();
             Ok((format!("https://meta.fabricmc.net/v2/versions/loader/{version}/{loader}/{installer}/server/jar"), format!("loader {loader}"), "fabric-server-launch.jar".into()))
         }
         "vanilla" => {
             let manifest = get_json("https://piston-meta.mojang.com/mc/game/version_manifest_v2.json").await?;
-            let url = manifest["versions"].as_array().and_then(|a| a.iter().find(|x| x["id"] == version)).and_then(|x| x["url"].as_str()).ok_or("Unknown version")?.to_string();
+            let url = manifest["versions"].as_array().and_then(|a| a.iter().find(|x| x["id"] == version)).and_then(|x| x["url"].as_str()).ok_or_else(|| crate::tr("Nieznana wersja", "Unknown version"))?.to_string();
             let meta = get_json(&url).await?;
-            let dl = meta.pointer("/downloads/server/url").and_then(|x| x.as_str()).ok_or("This version has no server download")?;
+            let dl = meta.pointer("/downloads/server/url").and_then(|x| x.as_str()).ok_or_else(|| crate::tr("Ta wersja nie ma pliku serwera do pobrania", "This version has no server download"))?;
             Ok((dl.to_string(), "release".into(), "server.jar".into()))
         }
-        _ => Err("Unknown engine".into()),
+        _ => Err(crate::tr("Nieznany silnik", "Unknown engine")),
     }
 }
 
@@ -253,7 +253,7 @@ pub async fn create_server(app: AppHandle, name: String, engine: String, version
     let name = sanitize_server_name(&name)?;
     let state = app.state::<AppState>();
     if state.server_meta(&name).is_some() || server_path(&name)?.exists() {
-        return Err("A server with that name already exists".into());
+        return Err(crate::tr("Serwer o tej nazwie już istnieje", "A server with that name already exists"));
     }
     let port = next_free_port(&app);
     let dir = server_path(&name)?;
@@ -279,9 +279,9 @@ pub async fn create_server(app: AppHandle, name: String, engine: String, version
 pub async fn install_engine(app: AppHandle, name: String, engine: String, version: String) -> Result<ServerMeta, String> {
     let state = app.state::<AppState>();
     if state.servers.lock().await.contains_key(&name) {
-        return Err("Stop the server before switching engines".into());
+        return Err(crate::tr("Zatrzymaj serwer przed zmianą silnika", "Stop the server before switching engines"));
     }
-    state.server_meta(&name).ok_or("Unknown server")?;
+    state.server_meta(&name).ok_or_else(|| crate::tr("Nieznany serwer", "Unknown server"))?;
     let (jar, build) = install_into(&app, &name, &engine, &version).await?;
     state.mutate_data(|d| {
         let s = d.servers.iter_mut().find(|s| s.name == name).unwrap();

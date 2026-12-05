@@ -3,7 +3,10 @@
 mod backups;
 mod engines;
 mod files;
+mod java;
+mod launcher;
 mod modrinth;
+mod msauth;
 mod playit;
 mod scheduler;
 mod server_process;
@@ -13,12 +16,28 @@ mod tray;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{Manager, RunEvent, WindowEvent};
 
 pub const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 pub const USER_AGENT: &str = "toNyCertified/Focus/1.0.0 (local Minecraft server host)";
+
+/// UI language for backend messages (true = Polish, the default).
+static LANG_PL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+pub fn is_pl() -> bool {
+    LANG_PL.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Picks the Polish or English variant of a user-facing message.
+pub fn tr(pl: &str, en: &str) -> String {
+    if is_pl() { pl } else { en }.to_string()
+}
+
+fn apply_language(lang: &str) {
+    LANG_PL.store(lang != "en", std::sync::atomic::Ordering::Relaxed);
+}
 
 // ---------------------------------------------------------------------------
 // Paths
@@ -46,10 +65,10 @@ pub fn app_data_path() -> PathBuf {
 pub fn sanitize_server_name(name: &str) -> Result<String, String> {
     let n = name.trim();
     if n.is_empty() || n.len() > 48 {
-        return Err("Server name must be 1–48 characters".into());
+        return Err(tr("Nazwa serwera musi mieć 1–48 znaków", "Server name must be 1–48 characters"));
     }
     if !n.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_' || c == ' ' || c == '.') || n.starts_with('.') {
-        return Err("Server name may only contain letters, numbers, spaces, '-', '_' and '.'".into());
+        return Err(tr("Nazwa serwera może zawierać tylko litery, cyfry, spacje, '-', '_' i '.'", "Server name may only contain letters, numbers, spaces, '-', '_' and '.'"));
     }
     Ok(n.to_string())
 }
@@ -82,7 +101,21 @@ pub struct Profile {
     pub avatar: Option<String>,
     #[serde(default)]
     pub local_only: bool,
+    /// Remembered accounts log in with one click (and automatically on start-up).
+    #[serde(default)]
+    pub remember: bool,
+    #[serde(default)]
+    pub microsoft: Option<MsAccount>,
     pub created: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct MsAccount {
+    pub uuid: String,
+    pub refresh_token: String,
+    pub access_token: String,
+    pub expires_at: i64,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug)]
@@ -98,6 +131,12 @@ pub struct Settings {
     pub blur: u32,
     pub glow: bool,
     pub minimize_to_tray: bool,
+    /// "pl" | "en"
+    pub language: String,
+    /// Disables expensive glass/blur effects — auto-enabled on ≤ 8 GB RAM.
+    pub performance_mode: bool,
+    pub client_ram_mb: u32,
+    pub perf_auto_set: bool,
 }
 
 impl Default for Settings {
@@ -113,6 +152,10 @@ impl Default for Settings {
             blur: 40,
             glow: true,
             minimize_to_tray: false,
+            language: "pl".into(),
+            performance_mode: false,
+            client_ram_mb: 3072,
+            perf_auto_set: false,
         }
     }
 }
@@ -217,6 +260,7 @@ pub struct AppState {
     pub statuses: Mutex<HashMap<String, server_process::StatusInfo>>,
     pub playit: tokio::sync::Mutex<playit::PlayitState>,
     pub sftp: tokio::sync::Mutex<Option<sftp_server::SftpRuntime>>,
+    pub client: tokio::sync::Mutex<launcher::ClientRuntime>,
     pub quitting: std::sync::atomic::AtomicBool,
 }
 
@@ -297,12 +341,24 @@ pub struct PublicProfile {
     pub username: String,
     pub avatar: Option<String>,
     pub local_only: bool,
+    pub premium: bool,
+    pub uuid: Option<String>,
+    pub remember: bool,
     pub created: String,
 }
 
 impl From<&Profile> for PublicProfile {
     fn from(p: &Profile) -> Self {
-        Self { id: p.id.clone(), username: p.username.clone(), avatar: p.avatar.clone(), local_only: p.local_only, created: p.created.clone() }
+        Self {
+            id: p.id.clone(),
+            username: p.username.clone(),
+            avatar: p.avatar.clone(),
+            local_only: p.local_only,
+            premium: p.microsoft.is_some(),
+            uuid: p.microsoft.as_ref().map(|m| m.uuid.clone()),
+            remember: p.remember || p.local_only || p.microsoft.is_some(),
+            created: p.created.clone(),
+        }
     }
 }
 
@@ -312,16 +368,16 @@ fn list_profiles(state: tauri::State<'_, AppState>) -> Vec<PublicProfile> {
 }
 
 #[tauri::command]
-async fn register(state: tauri::State<'_, AppState>, username: String, password: String) -> Result<PublicProfile, String> {
+async fn register(state: tauri::State<'_, AppState>, username: String, password: String, remember: Option<bool>) -> Result<PublicProfile, String> {
     let username = username.trim().to_string();
     if username.len() < 3 || username.len() > 24 {
-        return Err("Username must be 3–24 characters".into());
+        return Err(tr("Nazwa użytkownika musi mieć 3–24 znaki", "Username must be 3–24 characters"));
     }
     if password.len() < 4 {
-        return Err("Password must be at least 4 characters".into());
+        return Err(tr("Hasło musi mieć co najmniej 4 znaki", "Password must be at least 4 characters"));
     }
     if state.with_data(|d| d.profiles.iter().any(|p| p.username.eq_ignore_ascii_case(&username))) {
-        return Err("That username is already taken".into());
+        return Err(tr("Ta nazwa użytkownika jest już zajęta", "That username is already taken"));
     }
     let salt = random_string(16);
     let hash = tokio::task::spawn_blocking({
@@ -330,7 +386,7 @@ async fn register(state: tauri::State<'_, AppState>, username: String, password:
     })
     .await
     .map_err(|e| e.to_string())?;
-    let profile = Profile { id: random_string(12), username, password_hash: hash, salt, avatar: None, local_only: false, created: now_iso() };
+    let profile = Profile { id: random_string(12), username, password_hash: hash, salt, avatar: None, local_only: false, remember: remember.unwrap_or(true), microsoft: None, created: now_iso() };
     let public = PublicProfile::from(&profile);
     state.mutate_data(|d| {
         d.last_profile = Some(profile.id.clone());
@@ -340,20 +396,62 @@ async fn register(state: tauri::State<'_, AppState>, username: String, password:
 }
 
 #[tauri::command]
-async fn login(state: tauri::State<'_, AppState>, username: String, password: String) -> Result<PublicProfile, String> {
+async fn login(state: tauri::State<'_, AppState>, username: String, password: String, remember: Option<bool>) -> Result<PublicProfile, String> {
     let profile = state
         .with_data(|d| d.profiles.iter().find(|p| p.username.eq_ignore_ascii_case(username.trim())).cloned())
-        .ok_or("No profile with that username")?;
+        .ok_or_else(|| tr("Nie ma profilu o tej nazwie", "No profile with that username"))?;
     if profile.local_only {
-        return Err("This is a password-less local profile — use “Continue with Local Profile”".into());
+        return Err(tr("To profil lokalny bez hasła — wybierz go z listy kont", "This is a password-less local profile — pick it from the account list"));
     }
     let (p, s) = (password.clone(), profile.salt.clone());
     let hash = tokio::task::spawn_blocking(move || hash_password(&p, &s)).await.map_err(|e| e.to_string())?;
     if hash != profile.password_hash {
-        return Err("Incorrect password".into());
+        return Err(tr("Nieprawidłowe hasło", "Incorrect password"));
     }
-    state.mutate_data(|d| d.last_profile = Some(profile.id.clone()))?;
-    Ok(PublicProfile::from(&profile))
+    let remember = remember.unwrap_or(true);
+    state.mutate_data(|d| {
+        d.last_profile = Some(profile.id.clone());
+        if let Some(p) = d.profiles.iter_mut().find(|p| p.id == profile.id) {
+            p.remember = remember;
+        }
+    })?;
+    let mut p = profile.clone();
+    p.remember = remember;
+    Ok(PublicProfile::from(&p))
+}
+
+/// Logs into the last used account on start-up if it is remembered.
+#[tauri::command]
+fn auto_login(state: tauri::State<'_, AppState>) -> Option<PublicProfile> {
+    state.with_data(|d| {
+        let id = d.last_profile.clone()?;
+        let p = d.profiles.iter().find(|p| p.id == id)?;
+        let public = PublicProfile::from(p);
+        public.remember.then_some(public)
+    })
+}
+
+/// One-click login from the account switcher (remembered accounts only).
+#[tauri::command]
+fn login_saved(state: tauri::State<'_, AppState>, id: String) -> Result<PublicProfile, String> {
+    let p = state.with_data(|d| d.profiles.iter().find(|p| p.id == id).cloned()).ok_or_else(|| tr("Nie znaleziono profilu", "Profile not found"))?;
+    let public = PublicProfile::from(&p);
+    if !public.remember {
+        return Err(tr("Wymagane hasło", "Password required"));
+    }
+    state.mutate_data(|d| d.last_profile = Some(id))?;
+    Ok(public)
+}
+
+/// Removes an account from this PC.
+#[tauri::command]
+fn remove_profile(state: tauri::State<'_, AppState>, id: String) -> Result<(), String> {
+    state.mutate_data(|d| {
+        d.profiles.retain(|p| p.id != id);
+        if d.last_profile.as_deref() == Some(id.as_str()) {
+            d.last_profile = None;
+        }
+    })
 }
 
 #[tauri::command]
@@ -364,7 +462,7 @@ fn continue_local(state: tauri::State<'_, AppState>) -> Result<PublicProfile, St
             return PublicProfile::from(p);
         }
         let user = std::env::var("USERNAME").unwrap_or_else(|_| "Player".into());
-        let p = Profile { id: random_string(12), username: user, password_hash: String::new(), salt: String::new(), avatar: None, local_only: true, created: now_iso() };
+        let p = Profile { id: random_string(12), username: user, password_hash: String::new(), salt: String::new(), avatar: None, local_only: true, remember: true, microsoft: None, created: now_iso() };
         let public = PublicProfile::from(&p);
         d.last_profile = Some(p.id.clone());
         d.profiles.push(p);
@@ -375,9 +473,9 @@ fn continue_local(state: tauri::State<'_, AppState>) -> Result<PublicProfile, St
 #[tauri::command]
 fn switch_profile(state: tauri::State<'_, AppState>, id: String) -> Result<PublicProfile, String> {
     // Only local (password-less) profiles can be switched to without login.
-    let p = state.with_data(|d| d.profiles.iter().find(|p| p.id == id).cloned()).ok_or("Profile not found")?;
-    if !p.local_only {
-        return Err("Password required".into());
+    let p = state.with_data(|d| d.profiles.iter().find(|p| p.id == id).cloned()).ok_or_else(|| tr("Nie znaleziono profilu", "Profile not found"))?;
+    if !PublicProfile::from(&p).remember {
+        return Err(tr("Wymagane hasło", "Password required"));
     }
     state.mutate_data(|d| d.last_profile = Some(id))?;
     Ok(PublicProfile::from(&p))
@@ -389,19 +487,19 @@ fn update_profile(state: tauri::State<'_, AppState>, id: String, username: Optio
         if let Some(u) = &username {
             let u = u.trim();
             if u.len() < 3 || u.len() > 24 {
-                return Err("Username must be 3–24 characters".to_string());
+                return Err(tr("Nazwa użytkownika musi mieć 3–24 znaki", "Username must be 3–24 characters"));
             }
             if d.profiles.iter().any(|p| p.id != id && p.username.eq_ignore_ascii_case(u)) {
-                return Err("That username is already taken".to_string());
+                return Err(tr("Ta nazwa użytkownika jest już zajęta", "That username is already taken"));
             }
         }
-        let p = d.profiles.iter_mut().find(|p| p.id == id).ok_or("Profile not found")?;
+        let p = d.profiles.iter_mut().find(|p| p.id == id).ok_or_else(|| tr("Nie znaleziono profilu", "Profile not found"))?;
         if let Some(u) = username {
             p.username = u.trim().to_string();
         }
         if let Some(a) = avatar {
             if a.len() > 3_000_000 {
-                return Err("Avatar image is too large (max ~2 MB)".to_string());
+                return Err(tr("Avatar jest za duży (maks. ~2 MB)", "Avatar image is too large (max ~2 MB)"));
             }
             p.avatar = if a.is_empty() { None } else { Some(a) };
         }
@@ -441,13 +539,17 @@ fn bootstrap(state: tauri::State<'_, AppState>) -> Bootstrap {
 }
 
 #[tauri::command]
-fn save_settings(state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
-    state.mutate_data(|d| {
+fn save_settings(app: tauri::AppHandle, state: tauri::State<'_, AppState>, settings: Settings) -> Result<Settings, String> {
+    apply_language(&settings.language);
+    let r = state.mutate_data(|d| {
         d.settings = settings;
         d.settings.ram_mb = d.settings.ram_mb.max(512);
         d.settings.volume = d.settings.volume.clamp(0.0, 1.0);
+        d.settings.client_ram_mb = d.settings.client_ram_mb.max(1024);
         d.settings.clone()
-    })
+    });
+    tray::refresh(&app);
+    r
 }
 
 #[tauri::command]
@@ -474,7 +576,7 @@ fn set_server_ram(state: tauri::State<'_, AppState>, name: String, ram_mb: Optio
 #[tauri::command]
 async fn delete_server(app: tauri::AppHandle, state: tauri::State<'_, AppState>, name: String) -> Result<(), String> {
     if state.servers.lock().await.contains_key(&name) {
-        return Err("Stop the server before deleting it".into());
+        return Err(tr("Zatrzymaj serwer przed usunięciem", "Stop the server before deleting it"));
     }
     let path = server_path(&name)?;
     if path.exists() {
@@ -498,7 +600,7 @@ fn open_path(path: String) -> Result<(), String> {
     let root = focus_root();
     let canon = p.canonicalize().map_err(|e| e.to_string())?;
     if !canon.starts_with(root.canonicalize().map_err(|e| e.to_string())?) {
-        return Err("Path is outside the Focus folder".into());
+        return Err(tr("Ścieżka jest poza folderem Focus", "Path is outside the Focus folder"));
     }
     no_window_std(&mut std::process::Command::new("explorer")).arg(canon).spawn().map_err(|e| e.to_string())?;
     Ok(())
@@ -507,7 +609,7 @@ fn open_path(path: String) -> Result<(), String> {
 #[tauri::command]
 fn open_url(url: String) -> Result<(), String> {
     if !(url.starts_with("https://") || url.starts_with("http://")) {
-        return Err("Invalid URL".into());
+        return Err(tr("Nieprawidłowy adres URL", "Invalid URL"));
     }
     #[cfg(windows)]
     {
@@ -551,101 +653,6 @@ async fn network_info() -> NetworkInfo {
         .map(|r| r.is_ok())
         .unwrap_or(false);
     NetworkInfo { lan_ip, online }
-}
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct JavaInstall {
-    path: String,
-    version: String,
-    major: u32,
-}
-
-fn java_version(path: &Path) -> Option<(String, u32)> {
-    let out = no_window_std(&mut std::process::Command::new(path)).arg("-version").output().ok()?;
-    let text = String::from_utf8_lossy(&out.stderr).to_string() + &String::from_utf8_lossy(&out.stdout);
-    let first = text.lines().next()?.to_string();
-    let re = regex::Regex::new(r#"version "([^"]+)""#).ok()?;
-    let v = re.captures(&first).map(|c| c[1].to_string()).unwrap_or_else(|| first.clone());
-    let major = if let Some(rest) = v.strip_prefix("1.") { rest.split('.').next()?.parse().ok()? } else { v.split(|c: char| !c.is_ascii_digit()).next()?.parse().ok()? };
-    Some((first.trim().to_string(), major))
-}
-
-#[tauri::command]
-async fn scan_java() -> Vec<JavaInstall> {
-    tokio::task::spawn_blocking(|| {
-        let mut candidates: Vec<PathBuf> = vec![];
-        if let Ok(out) = no_window_std(&mut std::process::Command::new("where")).arg("java").output() {
-            for l in String::from_utf8_lossy(&out.stdout).lines() {
-                candidates.push(PathBuf::from(l.trim()));
-            }
-        }
-        if let Ok(home) = std::env::var("JAVA_HOME") {
-            candidates.push(PathBuf::from(home).join("bin").join("java.exe"));
-        }
-        // Registry (JavaSoft, Adoptium, Azul, Microsoft)
-        for key in [r"HKLM\SOFTWARE\JavaSoft", r"HKLM\SOFTWARE\Eclipse Adoptium", r"HKLM\SOFTWARE\Eclipse Foundation", r"HKLM\SOFTWARE\Azul Systems", r"HKLM\SOFTWARE\Microsoft\JDK"] {
-            if let Ok(out) = no_window_std(&mut std::process::Command::new("reg")).args(["query", key, "/s"]).output() {
-                for l in String::from_utf8_lossy(&out.stdout).lines() {
-                    let l = l.trim();
-                    if l.starts_with("JavaHome") || l.starts_with("Path") || l.starts_with("InstallationPath") {
-                        if let Some(idx) = l.find("REG_SZ") {
-                            let p = l[idx + 6..].trim();
-                            candidates.push(PathBuf::from(p).join("bin").join("java.exe"));
-                        }
-                    }
-                }
-            }
-        }
-        let roots = [std::env::var("ProgramFiles").unwrap_or_else(|_| r"C:\Program Files".into()), std::env::var("ProgramFiles(x86)").unwrap_or_else(|_| r"C:\Program Files (x86)".into())];
-        for root in roots {
-            for vendor in ["Java", "Eclipse Adoptium", "Eclipse Foundation", "AdoptOpenJDK", "Microsoft", "Zulu", "BellSoft", "Amazon Corretto", "Semeru", "GraalVM"] {
-                let dir = Path::new(&root).join(vendor);
-                if let Ok(rd) = std::fs::read_dir(&dir) {
-                    for e in rd.flatten() {
-                        candidates.push(e.path().join("bin").join("java.exe"));
-                    }
-                }
-            }
-        }
-        if let Some(home) = dirs::home_dir() {
-            for sub in [".jdks", ".gradle/jdks"] {
-                if let Ok(rd) = std::fs::read_dir(home.join(sub)) {
-                    for e in rd.flatten() {
-                        candidates.push(e.path().join("bin").join("java.exe"));
-                    }
-                }
-            }
-        }
-        let mut seen = std::collections::HashSet::new();
-        let mut out = vec![];
-        for c in candidates {
-            if !c.exists() {
-                continue;
-            }
-            let key = c.canonicalize().unwrap_or(c.clone()).to_string_lossy().to_lowercase();
-            if !seen.insert(key) {
-                continue;
-            }
-            if let Some((version, major)) = java_version(&c) {
-                out.push(JavaInstall { path: c.to_string_lossy().to_string(), version, major });
-            }
-        }
-        out.sort_by(|a, b| b.major.cmp(&a.major));
-        out
-    })
-    .await
-    .unwrap_or_default()
-}
-
-#[tauri::command]
-async fn check_java(path: String) -> Result<JavaInstall, String> {
-    tokio::task::spawn_blocking(move || {
-        let p = PathBuf::from(&path);
-        java_version(&p).map(|(version, major)| JavaInstall { path, version, major }).ok_or_else(|| "Not a valid Java executable".to_string())
-    })
-    .await
-    .map_err(|e| e.to_string())?
 }
 
 // ---------------------------------------------------------------------------
@@ -706,8 +713,24 @@ pub fn run() {
         statuses: Default::default(),
         playit: Default::default(),
         sftp: Default::default(),
+        client: Default::default(),
         quitting: Default::default(),
     };
+    {
+        // First launch: tune defaults to the machine (8 GB PCs get performance mode + smaller heaps).
+        let total_mb = state.sys.lock().unwrap().total_memory() / 1024 / 1024;
+        let mut d = state.data.lock().unwrap();
+        if !d.settings.perf_auto_set {
+            d.settings.perf_auto_set = true;
+            d.settings.performance_mode = total_mb <= 8800;
+            if total_mb <= 8800 {
+                d.settings.ram_mb = d.settings.ram_mb.min(2560);
+                d.settings.client_ram_mb = 2048;
+                d.settings.blur = 24;
+            }
+        }
+        apply_language(&d.settings.language);
+    }
     // Persist defaults (e.g. generated SFTP credentials) on first launch.
     let _ = state.data.lock().unwrap().save();
 
@@ -731,6 +754,9 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_profiles,
+            auto_login,
+            login_saved,
+            remove_profile,
             register,
             login,
             continue_local,
@@ -747,8 +773,8 @@ pub fn run() {
             open_url,
             host_stats,
             network_info,
-            scan_java,
-            check_java,
+            java::scan_java,
+            java::check_java,
             close_window,
             server_process::start_server,
             server_process::stop_server,
@@ -788,6 +814,10 @@ pub fn run() {
             scheduler::list_schedules,
             scheduler::save_schedule,
             scheduler::delete_schedule,
+            msauth::ms_login,
+            launcher::launch_minecraft,
+            launcher::kill_minecraft,
+            launcher::client_status,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Focus");

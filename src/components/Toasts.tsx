@@ -14,7 +14,7 @@ export function Toasts() {
             layout
             initial={{ opacity: 0, x: 40, scale: 0.95 }}
             animate={{ opacity: 1, x: 0, scale: 1 }}
-            exit={{ opacity: 0, x: 40, scale: 0.95, filter: "blur(4px)" }}
+            exit={{ opacity: 0, x: 40, scale: 0.95 }}
             transition={spring}
             className="pointer-events-auto flex items-start gap-3 rounded-2xl border border-white/10 bg-obsidian-850/90 p-3.5 shadow-2xl backdrop-blur-xl"
           >

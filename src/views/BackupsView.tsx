@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { L } from "../lib/i18n";
 import { AnimatePresence, motion } from "framer-motion";
 import { Archive, ArchiveRestore, FolderOpen, HardDriveDownload, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
@@ -36,7 +37,7 @@ export function BackupsView() {
     setBusy(true);
     try {
       const f = await api.createBackup(s.name);
-      toast(`Backup created: ${f}`, "success");
+      toast(`${L("Kopia gotowa", "Backup created")}: ${f}`, "success");
     } catch (e) {
       toast(errMsg(e), "error");
     } finally {
@@ -51,15 +52,15 @@ export function BackupsView() {
     <div>
       <SectionTitle
         icon={<Archive className="h-5 w-5" />}
-        title="Backups"
-        subtitle={`Compressed .zip snapshots of “${s.name}”`}
+        title={L("Kopie zapasowe", "Backups")}
+        subtitle={L(`Spakowane do .zip migawki „${s.name}”`, `Compressed .zip snapshots of “${s.name}”`)}
         right={
           <div className="flex gap-2">
-            <Button variant="ghost" icon={<FolderOpen className="h-4 w-4" />} onClick={() => api.openPath(`${focusRoot}\\backups\\${s.name}`).catch(() => toast("No backups folder yet", "info"))}>
-              Open folder
+            <Button variant="ghost" icon={<FolderOpen className="h-4 w-4" />} onClick={() => api.openPath(`${focusRoot}\\backups\\${s.name}`).catch(() => toast(L("Nie ma jeszcze folderu z kopiami", "No backups folder yet"), "info"))}>
+              {L("Otwórz folder", "Open folder")}
             </Button>
             <Button variant="primary" size="lg" loading={busy} icon={<HardDriveDownload className="h-4 w-4" />} onClick={create}>
-              Create Backup Now
+              {L("Zrób kopię teraz", "Create Backup Now")}
             </Button>
           </div>
         }
@@ -70,7 +71,7 @@ export function BackupsView() {
             <GlassCard glow="purple" className="p-4">
               <div className="mb-2 flex items-center justify-between text-sm">
                 <span className="font-medium text-white">
-                  {prog.error ? `Failed: ${prog.error}` : prog.done ? (prog.kind === "create" ? "Backup complete" : "Restore complete") : prog.kind === "create" ? "Compressing server…" : "Restoring backup…"}
+                  {prog.error ? `${L("Błąd", "Failed")}: ${prog.error}` : prog.done ? (prog.kind === "create" ? L("Kopia gotowa", "Backup complete") : L("Przywracanie zakończone", "Restore complete")) : prog.kind === "create" ? L("Pakuję serwer…", "Compressing server…") : L("Przywracam kopię…", "Restoring backup…")}
                 </span>
                 <span className="font-mono text-slate-300">{prog.percent.toFixed(0)}%</span>
               </div>
@@ -83,12 +84,12 @@ export function BackupsView() {
 
       <GlassCard className="p-5">
         <div className="mb-3 flex items-center gap-3">
-          <h3 className="font-display text-[15px] font-semibold text-white">Saved backups</h3>
+          <h3 className="font-display text-[15px] font-semibold text-white">{L("Zapisane kopie", "Saved backups")}</h3>
           <Badge tone="slate">{list.length}</Badge>
-          <span className="ml-auto text-xs text-slate-500">Total {fmtBytes(totalSize)}</span>
+          <span className="ml-auto text-xs text-slate-500">{L("Razem", "Total")} {fmtBytes(totalSize)}</span>
         </div>
         {list.length === 0 ? (
-          <EmptyState icon={<Archive className="h-6 w-6" />} title="No backups yet" text="Create one now, or schedule automatic backups in Schedules." />
+          <EmptyState icon={<Archive className="h-6 w-6" />} title={L("Brak kopii", "No backups yet")} text={L("Zrób kopię teraz albo ustaw automatyczne kopie w Harmonogramie.", "Create one now, or schedule automatic backups in Schedules.")} />
         ) : (
           <motion.div variants={stagger} initial="hidden" animate="show" className="space-y-2">
             {list.map((b) => (
@@ -102,7 +103,7 @@ export function BackupsView() {
                 </div>
                 <Badge tone="cyan">{(b.size / (1 << 20)).toFixed(1)} MB</Badge>
                 <Button size="sm" variant="ghost" icon={<ArchiveRestore className="h-3.5 w-3.5" />} onClick={() => setRestore(b)}>
-                  Restore
+                  {L("Przywróć", "Restore")}
                 </Button>
                 <Button size="sm" variant="subtle" className="!w-8 !px-0 hover:!text-rose-300" icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => setDel(b)} />
               </motion.div>
@@ -112,14 +113,14 @@ export function BackupsView() {
       </GlassCard>
 
       <Modal open={!!restore} onClose={() => setRestore(null)}>
-        <ModalHeader title="Restore backup?" subtitle={restore?.file} icon={<ArchiveRestore className="h-5 w-5" />} onClose={() => setRestore(null)} />
+        <ModalHeader title={L("Przywrócić kopię?", "Restore backup?")} subtitle={restore?.file} icon={<ArchiveRestore className="h-5 w-5" />} onClose={() => setRestore(null)} />
         <div className="space-y-2 p-6 text-sm text-slate-300">
-          <p>World folders will be replaced and all other files in the backup will overwrite the current server files.</p>
-          {running && <p className="text-amber-300">The server is running — stop it first.</p>}
-          <p className="text-slate-500">Tip: create a fresh backup first if you might want to go back.</p>
+          <p>{L("Foldery świata zostaną podmienione, a pozostałe pliki z kopii nadpiszą obecne pliki serwera.", "World folders will be replaced and all other files in the backup will overwrite the current server files.")}</p>
+          {running && <p className="text-amber-300">{L("Serwer działa — najpierw go zatrzymaj.", "The server is running — stop it first.")}</p>}
+          <p className="text-slate-500">{L("Tip: zrób najpierw świeżą kopię, jeśli możesz chcieć wrócić.", "Tip: create a fresh backup first if you might want to go back.")}</p>
         </div>
         <div className="flex justify-end gap-2 border-t border-white/[0.06] px-6 py-4">
-          <Button onClick={() => setRestore(null)}>Cancel</Button>
+          <Button onClick={() => setRestore(null)}>{L("Anuluj", "Cancel")}</Button>
           <Button
             variant="primary"
             disabled={running}
@@ -128,22 +129,22 @@ export function BackupsView() {
               setRestore(null);
               try {
                 await api.restoreBackup(s.name, r.file);
-                toast("Backup restored", "success");
+                toast(L("Kopia przywrócona", "Backup restored"), "success");
               } catch (e) {
                 toast(errMsg(e), "error");
               }
             }}
           >
-            Restore
+            {L("Przywróć", "Restore")}
           </Button>
         </div>
       </Modal>
 
       <Modal open={!!del} onClose={() => setDel(null)}>
-        <ModalHeader title="Delete backup?" subtitle="This permanently deletes the .zip file." icon={<Trash2 className="h-5 w-5" />} onClose={() => setDel(null)} />
+        <ModalHeader title={L("Usunąć kopię?", "Delete backup?")} subtitle={L("Plik .zip zostanie usunięty na zawsze.", "This permanently deletes the .zip file.")} icon={<Trash2 className="h-5 w-5" />} onClose={() => setDel(null)} />
         <div className="p-6 font-mono text-sm text-slate-300">{del?.file}</div>
         <div className="flex justify-end gap-2 border-t border-white/[0.06] px-6 py-4">
-          <Button onClick={() => setDel(null)}>Cancel</Button>
+          <Button onClick={() => setDel(null)}>{L("Anuluj", "Cancel")}</Button>
           <Button
             variant="danger"
             onClick={async () => {
@@ -156,7 +157,7 @@ export function BackupsView() {
               setDel(null);
             }}
           >
-            Delete
+            {L("Usuń", "Delete")}
           </Button>
         </div>
       </Modal>
