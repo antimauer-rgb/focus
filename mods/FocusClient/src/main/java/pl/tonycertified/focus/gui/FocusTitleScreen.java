@@ -46,6 +46,9 @@ public class FocusTitleScreen extends Screen {
     private final Random rnd = new Random();
     private final long opened = System.currentTimeMillis();
     private float mxSmooth = 0, mySmooth = 0;
+    private boolean snapParallax = true;
+    private long lastBgNanos = 0;
+    private int partW = 0, partH = 0;
 
     private record Entry(String key, String icon, String label, Runnable action) {}
 
@@ -64,8 +67,14 @@ public class FocusTitleScreen extends Screen {
 
     @Override
     protected void init() {
-        particles.clear();
-        for (int i = 0; i < 70; i++) particles.add(newParticle(true));
+        // a minimised window reports a ~0 size: don't rebuild anything for it
+        if (width >= 16 && height >= 16 && (particles.isEmpty() || partW == 0)) {
+            particles.clear();
+            for (int i = 0; i < 70; i++) particles.add(newParticle(true));
+            partW = width;
+            partH = height;
+        }
+        snapParallax = true;
         if (Modules.MENU_BG.index() == 1 && !customLoaded) loadCustomBackground();
     }
 
@@ -124,8 +133,27 @@ public class FocusTitleScreen extends Screen {
 
     @Override
     public void renderBackground(GuiGraphics g, int mx, int my, float pt) {
-        mxSmooth += ((mx - width / 2f) - mxSmooth) * Math.min(1f, UI.dt() * 4f);
-        mySmooth += ((my - height / 2f) - mySmooth) * Math.min(1f, UI.dt() * 4f);
+        if (width < 16 || height < 16 || minecraft.getWindow().isMinimized() || minecraft.getWindow().isIconified()) {
+            snapParallax = true; // nothing visible; restart cleanly when the window comes back
+            lastBgNanos = 0;
+            return;
+        }
+        long now = System.nanoTime();
+        float dt = lastBgNanos == 0 ? 0f : (now - lastBgNanos) / 1e9f;
+        lastBgNanos = now;
+        if (dt > 0.25f) snapParallax = true; // returning after a pause / alt-tab: no fly-in
+        rescaleParticles();
+        float tx = Math.max(-width / 2f, Math.min(width / 2f, mx - width / 2f));
+        float ty = Math.max(-height / 2f, Math.min(height / 2f, my - height / 2f));
+        if (snapParallax) {
+            mxSmooth = tx;
+            mySmooth = ty;
+            snapParallax = false;
+        } else if (minecraft.isWindowActive()) {
+            float k = Math.min(1f, dt * 4f);
+            mxSmooth += (tx - mxSmooth) * k;
+            mySmooth += (ty - mySmooth) * k;
+        }
         boolean parallax = Modules.MENU_PARALLAX.on();
         int mode = Modules.MENU_BG.index();
         if (mode == 2) {
@@ -133,7 +161,11 @@ public class FocusTitleScreen extends Screen {
         } else {
             Identifier tex = BG;
             int tw = 1920, th = 1080;
-            if (mode == 1 && !CUSTOM.isEmpty()) {
+            if (mode == 0 && VideoBackground.update(dt)) {
+                tex = VideoBackground.ID;
+                tw = VideoBackground.width();
+                th = VideoBackground.height();
+            } else if (mode == 1 && !CUSTOM.isEmpty()) {
                 int frame = (int) ((System.currentTimeMillis() * customFps / 1000L) % CUSTOM.size());
                 tex = CUSTOM.get(frame);
                 tw = customW;
@@ -142,8 +174,10 @@ public class FocusTitleScreen extends Screen {
             float over = parallax ? 1.06f : 1f;
             float scale = Math.max(width * over / tw, height * over / th);
             int dw = Math.round(tw * scale), dh = Math.round(th * scale);
-            int ox = (width - dw) / 2 - (parallax ? Math.round(mxSmooth * 0.025f) : 0);
-            int oy = (height - dh) / 2 - (parallax ? Math.round(mySmooth * 0.025f) : 0);
+            // parallax shift is clamped to the overscan, so an edge can never slide into view
+            int slackX = Math.max(0, (dw - width) / 2), slackY = Math.max(0, (dh - height) / 2);
+            int ox = (width - dw) / 2 - (parallax ? Math.max(-slackX, Math.min(slackX, Math.round(mxSmooth * 0.025f))) : 0);
+            int oy = (height - dh) / 2 - (parallax ? Math.max(-slackY, Math.min(slackY, Math.round(mySmooth * 0.025f))) : 0);
             g.blit(net.minecraft.client.renderer.RenderPipelines.GUI_TEXTURED, tex, ox, oy, 0f, 0f, dw, dh, tw, th, tw, th);
         }
         int accent = Modules.MENU_ACCENT.argb();
@@ -156,8 +190,21 @@ public class FocusTitleScreen extends Screen {
         g.fillGradient(0, height - 80, width, height, 0x00000000, Draw.withAlpha(accent, 0x22));
     }
 
+    /** Keeps particles spread over the screen after a resize instead of bunching at one edge. */
+    private void rescaleParticles() {
+        if (particles.isEmpty() || partW == 0) {
+            particles.clear();
+            for (int i = 0; i < 70; i++) particles.add(newParticle(true));
+        } else if (partW != width || partH != height) {
+            float sx = width / (float) partW, sy = height / (float) partH;
+            for (float[] p : particles) { p[0] *= sx; p[1] *= sy; }
+        }
+        partW = width;
+        partH = height;
+    }
+
     private void renderParticles(GuiGraphics g) {
-        if (!Modules.MENU_PARTICLES.on()) return;
+        if (!Modules.MENU_PARTICLES.on() || width < 16 || height < 16) return;
         float dt = UI.dt();
         int accent = Modules.MENU_ACCENT.argb();
         for (int i = 0; i < particles.size(); i++) {

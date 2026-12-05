@@ -89,7 +89,7 @@ public final class Modules {
     public static final Setting.Color MENU_ACCENT = MENU.add(new Setting.Color("accent", t("Akcent", "Accent"), 0xFFA855F7));
     public static final Setting.Bool MENU_PARTICLES = MENU.add(new Setting.Bool("particles", t("Cząsteczki", "Particles"), true));
     public static final Setting.Bool MENU_PARALLAX = MENU.add(new Setting.Bool("parallax", t("Paralaksa tła", "Background parallax"), true));
-    public static final Setting.Choice MENU_BG = MENU.add(new Setting.Choice("background", t("Tło", "Background"), 0, "Focus", t("Własne (folder)", "Custom (folder)"), t("Panorama vanilla", "Vanilla panorama")));
+    public static final Setting.Choice MENU_BG = MENU.add(new Setting.Choice("background", t("Tło", "Background"), 0, t("Focus (wideo)", "Focus (video)"), t("Własne (folder)", "Custom (folder)"), t("Panorama vanilla", "Vanilla panorama")));
 
     public static final Setting.Bool MENU_BTN_REALMS = MENU.add(new Setting.Bool("btn_realms", t("Przycisk Realms", "Realms button"), false));
     public static final Setting.Bool MENU_BTN_MODS = MENU.add(new Setting.Bool("btn_mods", t("Przycisk Mody Focus", "Focus Mods button"), true));
