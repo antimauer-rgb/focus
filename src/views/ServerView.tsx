@@ -316,7 +316,7 @@ function PlayCard() {
   useEffect(() => {
     api.clientStatus().then(setCs).catch(() => {});
     const un = listen<ClientState>("client-state", (e) => {
-      setCs((prev) => ({ ...e.payload, mods: e.payload.mods.length ? e.payload.mods : prev.mods, shaders: e.payload.shaders.length ? e.payload.shaders : prev.shaders }));
+      setCs((prev) => ({ ...e.payload, mods: e.payload.mods.length ? e.payload.mods : prev.mods, shaders: e.payload.shaders.length ? e.payload.shaders : prev.shaders, packs: e.payload.packs?.length ? e.payload.packs : prev.packs }));
       if (e.payload.state === "running") play("online");
     });
     return () => {
@@ -361,7 +361,8 @@ function PlayCard() {
   const runningGame = cs.state === "running";
   const serverUp = statusOf(s.name) === "ONLINE";
   const pct = cs.total ? (cs.done / cs.total) * 100 : preparing ? 8 : 0;
-  const shaderNames = cs.shaders.length ? cs.shaders : ["MakeUp Ultra Fast", "Complementary Reimagined", "BSL"];
+  const shaderNames = cs.shaders.length ? cs.shaders : ["MakeUp", "Miniature", "Complementary", "Unbound", "BSL", "Sildur's", "Solas", "Photon", "Bliss"];
+  const packCount = cs.packs?.length || 10;
 
   return (
     <GlassCard glow={runningGame ? "green" : preparing ? "purple" : null} className="col-span-12 overflow-hidden p-5">
@@ -385,11 +386,19 @@ function PlayCard() {
               </span>
             ))}
             <Sparkles className="ml-1 h-3 w-3 text-amber-300" />
-            {shaderNames.map((m) => (
+            {shaderNames.slice(0, 4).map((m) => (
               <span key={m} className="rounded-md border border-amber-300/25 bg-amber-300/[0.07] px-1.5 py-0.5 text-amber-100/90">
                 {m}
               </span>
             ))}
+            {shaderNames.length > 4 && (
+              <span title={shaderNames.join(", ")} className="rounded-md border border-amber-300/25 bg-amber-300/[0.07] px-1.5 py-0.5 text-amber-100/90">
+                +{shaderNames.length - 4} {L("shaderów", "shaders")}
+              </span>
+            )}
+            <span className="rounded-md border border-neon-cyan/25 bg-neon-cyan/[0.07] px-1.5 py-0.5 text-sky-100/90">
+              {packCount} {L("paczek tekstur", "texture packs")}
+            </span>
           </div>
           <div className="mt-1.5 text-[11.5px] text-slate-500">
             {serverUp
@@ -427,7 +436,7 @@ function PlayCard() {
               </div>
               <ProgressBar value={pct} />
               <div className="mt-1.5 text-[10.5px] text-slate-500">
-                {L("Pierwsze odpalenie pobiera grę, Javę, mody i shadery (~600 MB) — kolejne startują w kilka sekund.", "First launch downloads the game, Java, mods and shaders (~600 MB) — later launches take seconds.")}
+                {L("Pierwsze odpalenie pobiera grę, Javę, mody, shadery i paczki tekstur (~700 MB) — kolejne startują w kilka sekund. FOV 85 i czułość 25% ustawimy za Ciebie.", "First launch downloads the game, Java, mods, shaders and texture packs (~700 MB) — later launches take seconds. FOV 85 and 25% sensitivity are preset for you.")}
               </div>
             </div>
           </motion.div>

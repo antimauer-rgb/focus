@@ -122,6 +122,80 @@ export interface ClientState {
   error: string | null;
   mods: string[];
   shaders: string[];
+  packs?: string[];
+}
+
+export interface ServerPluginState {
+  server: string;
+  state: "on" | "off" | "none";
+  compatible: boolean;
+  running: boolean;
+}
+export interface CustomPluginInfo {
+  id: string;
+  name: string;
+  version: string;
+  target: string;
+  description: string;
+  features: string[];
+  commands: string[];
+  size: number;
+  built: boolean;
+  servers: ServerPluginState[];
+}
+
+export interface SftpProfile {
+  id: string;
+  name: string;
+  host: string;
+  port: number;
+  username: string;
+  password: string | null;
+  keyPath: string | null;
+}
+export interface FsEntry {
+  name: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  modified: number | null;
+}
+export interface SftpConnectResult {
+  id: string;
+  home: string;
+  fingerprint: string;
+  firstTime: boolean;
+}
+export type SharePerm = "console" | "power" | "plugins" | "config" | "files" | "backups";
+export interface Share {
+  id: string;
+  server: string;
+  label: string;
+  token: string;
+  perms: SharePerm[];
+  full: boolean;
+  enabled: boolean;
+  created: string;
+  lastUsed: number | null;
+}
+export interface ShareOverview {
+  shares: Share[];
+  port: number;
+  running: boolean;
+  lanIp: string | null;
+}
+export interface RemoteServer {
+  id: string;
+  server: string;
+  owner: string;
+  host: string;
+  port: number;
+  token: string;
+  perms: SharePerm[];
+  full: boolean;
+  engine: string;
+  mcVersion: string;
+  added: string;
 }
 
 export const api = {
@@ -193,6 +267,39 @@ export const api = {
   sftpStop: () => invoke<SftpStatus>("sftp_stop"),
   sftpUpdateSettings: (username: string, port: number, exposePlayit: boolean) => invoke<SftpStatus>("sftp_update_settings", { username, port, exposePlayit }),
   sftpRegeneratePassword: () => invoke<SftpStatus>("sftp_regenerate_password"),
+  // custom plugins
+  customPlugins: () => invoke<CustomPluginInfo[]>("custom_plugins_list"),
+  customPluginSet: (server: string, id: string, enabled: boolean) => invoke<string>("custom_plugin_set", { server, id, enabled }),
+  customPluginExportSource: (id: string) => invoke<string>("custom_plugin_export_source", { id }),
+  // sftp client
+  sftpConnect: (a: { host: string; port: number; username: string; password?: string | null; keyPath?: string | null; passphrase?: string | null }) =>
+    invoke<SftpConnectResult>("sftp_client_connect", a),
+  sftpDisconnect: (id: string) => invoke<void>("sftp_client_disconnect", { id }),
+  sftpLs: (id: string, path: string) => invoke<FsEntry[]>("sftp_client_ls", { id, path }),
+  sftpUpload: (id: string, localPaths: string[], remoteDir: string) => invoke<number>("sftp_client_upload", { id, localPaths, remoteDir }),
+  sftpDownload: (id: string, remotePaths: string[], localDir: string) => invoke<number>("sftp_client_download", { id, remotePaths, localDir }),
+  sftpDelete: (id: string, paths: string[]) => invoke<void>("sftp_client_delete", { id, paths }),
+  sftpRename: (id: string, from: string, to: string) => invoke<void>("sftp_client_rename", { id, from, to }),
+  sftpMkdir: (id: string, path: string) => invoke<void>("sftp_client_mkdir", { id, path }),
+  sftpReadText: (id: string, path: string) => invoke<string>("sftp_client_read_text", { id, path }),
+  sftpWriteText: (id: string, path: string, content: string) => invoke<void>("sftp_client_write_text", { id, path, content }),
+  sftpProfiles: () => invoke<SftpProfile[]>("sftp_profiles_list"),
+  sftpProfileSave: (profile: SftpProfile) => invoke<SftpProfile>("sftp_profile_save", { profile }),
+  sftpProfileDelete: (id: string) => invoke<void>("sftp_profile_delete", { id }),
+  sftpForgetHost: (host: string, port: number) => invoke<void>("sftp_forget_host", { host, port }),
+  localLs: (path: string) => invoke<FsEntry[]>("local_ls", { path }),
+  // sharing (owner)
+  shareList: () => invoke<ShareOverview>("share_list"),
+  shareCreate: (server: string, label: string, perms: SharePerm[], full: boolean) => invoke<Share>("share_create", { server, label, perms, full }),
+  shareUpdate: (id: string, perms: SharePerm[], full: boolean, enabled: boolean) => invoke<Share>("share_update", { id, perms, full, enabled }),
+  shareDelete: (id: string) => invoke<void>("share_delete", { id }),
+  shareSetPort: (port: number) => invoke<void>("share_set_port", { port }),
+  shareInviteCode: (id: string, host: string) => invoke<string>("share_invite_code", { id, host }),
+  // sharing (friend)
+  remoteAdd: (code: string) => invoke<RemoteServer>("remote_add", { code }),
+  remoteList: () => invoke<RemoteServer[]>("remote_list"),
+  remoteRemove: (id: string) => invoke<void>("remote_remove", { id }),
+  remoteCall: <T = unknown>(id: string, cmd: string, args?: Record<string, unknown>) => invoke<T>("remote_call", { id, cmd, args: args ?? null }),
   // minecraft client
   launchMinecraft: (server: string) => invoke<void>("launch_minecraft", { server }),
   killMinecraft: () => invoke<void>("kill_minecraft"),

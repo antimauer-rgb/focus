@@ -1,13 +1,15 @@
 import { listen } from "@tauri-apps/api/event";
 import { L } from "../lib/i18n";
 import { motion } from "framer-motion";
-import { Globe, KeyRound, Lock, Power, RefreshCw, Share2, ShieldCheck, Users } from "lucide-react";
+import { FolderSync, Globe, KeyRound, Lock, Power, RefreshCw, Server, Share2, ShieldCheck, Users } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Badge, Button, CopyButton, GlassCard, Input, Label, SectionTitle, stagger, Toggle } from "../components/ui";
+import { Badge, Button, CopyButton, cx, GlassCard, Input, Label, SectionTitle, spring, stagger, Toggle } from "../components/ui";
+import { CrewPanel } from "../components/CrewPanel";
+import { SftpClientPanel } from "../components/SftpClientPanel";
 import { api, errMsg, type PlayitState, type SftpStatus } from "../lib/api";
 import { useApp } from "../store";
 
-export function SftpView() {
+function SftpShareView() {
   const { active, toast } = useApp();
   const s = active!;
   const [st, setSt] = useState<SftpStatus | null>(null);
@@ -67,7 +69,6 @@ export function SftpView() {
 
   return (
     <div>
-      <SectionTitle icon={<Share2 className="h-5 w-5" />} title={L("Udostępnianie SFTP", "SFTP Share")} subtitle={L("Daj kumplowi bezpieczny dostęp do plików tylko tego serwera — nic więcej z Twojego PC", "Give a friend secure file access to just this server — nothing else on your PC")} />
       <motion.div variants={stagger} initial="hidden" animate="show" className="grid grid-cols-12 gap-5">
         <GlassCard glow={running ? "cyan" : null} className="col-span-12 p-6 xl:col-span-7">
           <div className="flex items-center gap-5">
@@ -221,6 +222,44 @@ export function SftpView() {
           )}
         </GlassCard>
       </motion.div>
+    </div>
+  );
+}
+
+type SubTab = "crew" | "server" | "client";
+
+export function SftpView() {
+  const [tab, setTab] = useState<SubTab>("crew");
+  const tabs: { id: SubTab; label: string; icon: typeof Users }[] = [
+    { id: "crew", label: L("Ekipa (dostęp do serwera)", "Crew (server access)"), icon: Users },
+    { id: "server", label: L("Serwer SFTP", "SFTP server"), icon: Server },
+    { id: "client", label: L("Klient SFTP", "SFTP client"), icon: FolderSync },
+  ];
+  return (
+    <div>
+      <SectionTitle
+        icon={<Share2 className="h-5 w-5" />}
+        title={L("Udostępnianie", "Sharing")}
+        subtitle={L("Daj ziomkowi dostęp do serwera, udostępnij pliki przez SFTP albo połącz się z innym serwerem", "Give a friend access, share files over SFTP or connect to another server")}
+        right={
+          <div className="flex rounded-xl border border-white/10 bg-black/30 p-1">
+            {tabs.map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setTab(t.id)}
+                className={cx("relative flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-sm transition", tab === t.id ? "text-white" : "text-slate-400 hover:text-slate-200")}
+              >
+                {tab === t.id && <motion.div layoutId="shareTab" transition={spring} className="absolute inset-0 rounded-lg bg-gradient-to-r from-neon-purple/35 to-neon-cyan/20" />}
+                <t.icon className="relative h-4 w-4" />
+                <span className="relative">{t.label}</span>
+              </button>
+            ))}
+          </div>
+        }
+      />
+      {tab === "crew" && <CrewPanel />}
+      {tab === "server" && <SftpShareView />}
+      {tab === "client" && <SftpClientPanel />}
     </div>
   );
 }

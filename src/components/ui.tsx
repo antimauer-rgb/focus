@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, type HTMLMotionProps } from "framer-motion";
 import { Check, Copy, Loader2, X } from "lucide-react";
 import { forwardRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { play } from "../hooks/useSound";
 import { L } from "../lib/i18n";
 import { useApp } from "../store";
@@ -182,7 +183,10 @@ export function ProgressBar({ value, className, accent = "mix" }: { value: numbe
 }
 
 export function Modal({ open, onClose, children, className, wide }: { open: boolean; onClose: () => void; children: ReactNode; className?: string; wide?: boolean }) {
-  return (
+  // Portal to the window-level layer: a modal rendered inside a card (e.g. the console) would
+  // otherwise be positioned and clipped by that card.
+  const host = document.getElementById("modal-root") ?? document.body;
+  return createPortal(
     <AnimatePresence>
       {open && (
         <motion.div
@@ -210,7 +214,8 @@ export function Modal({ open, onClose, children, className, wide }: { open: bool
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </AnimatePresence>,
+    host,
   );
 }
 

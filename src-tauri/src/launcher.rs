@@ -14,11 +14,34 @@ use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 const MODS: &[(&str, &str)] = &[("fabric-api", "Fabric API"), ("sodium", "Sodium"), ("iris", "Iris")];
+/// Shaderpacks (first one = enabled by default; lightest first for weak PCs).
 const SHADERS: &[(&str, &str)] = &[
     ("makeup-ultra-fast-shaders", "MakeUp Ultra Fast"),
+    ("miniature-shader", "Miniature"),
     ("complementary-reimagined", "Complementary Reimagined"),
+    ("complementary-unbound", "Complementary Unbound"),
     ("bsl-shaders", "BSL Shaders"),
+    ("sildurs-vibrant-shaders", "Sildur's Vibrant"),
+    ("solas-shader", "Solas"),
+    ("photon-shader", "Photon"),
+    ("bliss-shader", "Bliss"),
 ];
+/// Vanilla-compatible resource packs (no OptiFine/CIT needed). Order = priority (last wins).
+/// `true` = enabled on first launch.
+const RESOURCE_PACKS: &[(&str, &str, bool)] = &[
+    ("faithful-32x", "Faithful 32x", true),
+    ("simple-grass-flowers", "Simple Grass Flowers", false),
+    ("fast-better-grass", "Fast Better Grass", true),
+    ("better-leaves", "Better Leaves", true),
+    ("fancy-crops", "Fancy Crops", true),
+    ("new-glowing-ores", "New Glowing Ores", true),
+    ("enhanced-boss-bars", "Enhanced Boss Bars", true),
+    ("default-dark-mode", "Default Dark Mode", true),
+    ("low-shield-pack", "Low Shield", true),
+    ("low-on-fire", "Low On Fire", true),
+];
+/// Bump to re-apply the Focus game-settings preset once on existing instances.
+const OPTIONS_PRESET: u32 = 1;
 
 #[derive(Default)]
 pub struct ClientRuntime {
@@ -39,6 +62,7 @@ pub struct ClientState {
     pub error: Option<String>,
     pub mods: Vec<String>,
     pub shaders: Vec<String>,
+    pub packs: Vec<String>,
 }
 
 fn emit(app: &AppHandle, s: ClientState) {
@@ -173,6 +197,12 @@ struct Lib {
 }
 
 async fn install_modrinth(client: &reqwest::Client, slug: &str, loaders: &[&str], game: Option<&str>, dir: &Path) -> Result<String, String> {
+    install_modrinth_as(client, slug, loaders, game, dir, None).await
+}
+
+/// Like `install_modrinth`, optionally saving under a stable file name (so options.txt
+/// references survive pack updates).
+async fn install_modrinth_as(client: &reqwest::Client, slug: &str, loaders: &[&str], game: Option<&str>, dir: &Path, fixed: Option<&str>) -> Result<String, String> {
     let mut url = format!("https://api.modrinth.com/v2/project/{slug}/version?loaders={}", urlenc(&serde_json::to_string(loaders).unwrap()));
     if let Some(g) = game {
         url.push_str(&format!("&game_versions={}", urlenc(&serde_json::to_string(&[g]).unwrap())));
@@ -184,7 +214,10 @@ async fn install_modrinth(client: &reqwest::Client, slug: &str, loaders: &[&str]
         .ok_or_else(|| tr(&format!("{slug}: brak wersji dla {}", game.unwrap_or("?")), &format!("{slug}: no version for {}", game.unwrap_or("?"))))?;
     let files = v["files"].as_array().ok_or("no files")?;
     let f = files.iter().find(|f| f["primary"].as_bool().unwrap_or(false)).or(files.first()).ok_or("no files")?;
-    let name = Path::new(f["filename"].as_str().ok_or("no filename")?).file_name().ok_or("bad name")?.to_string_lossy().to_string();
+    let name = match fixed {
+        Some(n) => n.to_string(),
+        None => Path::new(f["filename"].as_str().ok_or("no filename")?).file_name().ok_or("bad name")?.to_string_lossy().to_string(),
+    };
     fetch(client, f["url"].as_str().ok_or("no url")?, &dir.join(&name), f["size"].as_u64()).await?;
     Ok(name)
 }
@@ -387,12 +420,13 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
             }
         }
         if mod_names.iter().any(|m| m == "Iris") {
-            stage(&app, &version, tr("Pobieram shaderpacki…", "Downloading shaderpacks…"), 0, 0);
-            for (slug, title) in SHADERS {
-                if let Ok(file) = install_modrinth(&client, slug, &["iris"], None, &instance.join("shaderpacks")).await {
-                    shader_files.push((title.to_string(), file));
-                }
-            }
+            stage(&app, &version, tr("Pobieram shaderpacki…", "Downloading shaderpacks…"), 0, SHADERS.len() as u64);
+            let dir = instance.join("shaderpacks");
+            let jobs = SHADERS.iter().map(|(slug, title)| {
+                let (client, dir) = (client.clone(), dir.clone());
+                async move { install_modrinth(&client, slug, &["iris"], None, &dir).await.ok().map(|f| (title.to_string(), f)) }
+            });
+            shader_files = futures_util::future::join_all(jobs).await.into_iter().flatten().collect();
             let iris_cfg = instance.join("config").join("iris.properties");
             if !iris_cfg.exists() {
                 if let Some((_, first)) = shader_files.first() {
@@ -401,12 +435,61 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
             }
         }
     }
-    // Light defaults for weaker PCs on first run.
+    // Resource packs (texture packs) — try the exact game version first, then any version.
+    stage(&app, &version, tr("Pobieram paczki tekstur…", "Downloading resource packs…"), 0, RESOURCE_PACKS.len() as u64);
+    let rp_dir = instance.join("resourcepacks");
+    let jobs = RESOURCE_PACKS.iter().map(|(slug, title, on)| {
+        let (client, dir, version) = (client.clone(), rp_dir.clone(), version.clone());
+        async move {
+            let fixed = format!("focus-{slug}.zip");
+            let ok = match install_modrinth_as(&client, slug, &["minecraft"], Some(&version), &dir, Some(&fixed)).await {
+                Ok(_) => true,
+                Err(_) => install_modrinth_as(&client, slug, &["minecraft"], None, &dir, Some(&fixed)).await.is_ok(),
+            };
+            ok.then(|| (title.to_string(), fixed, *on))
+        }
+    });
+    let packs: Vec<(String, String, bool)> = futures_util::future::join_all(jobs).await.into_iter().flatten().collect();
+
+    // Focus game-settings preset: applied once (per preset version), merged into options.txt
+    // so the player's other settings are kept. FOV 85, mouse sensitivity 25%, no auto-jump…
     let options = instance.join("options.txt");
-    if !options.exists() {
+    let marker = instance.join(format!(".focus-preset-{OPTIONS_PRESET}"));
+    if !marker.exists() {
         let lang = if crate::is_pl() { "pl_pl" } else { "en_us" };
-        let (rd, sd) = if settings.performance_mode { (8, 6) } else { (12, 10) };
-        let _ = tokio::fs::write(&options, format!("lang:{lang}\nrenderDistance:{rd}\nsimulationDistance:{sd}\nmaxFps:120\nenableVsync:false\ngraphicsMode:1\n")).await;
+        let perf = settings.performance_mode;
+        let enabled: Vec<String> = packs.iter().filter(|p| p.2).map(|p| format!("\"file/{}\"", p.1)).collect();
+        let mut rp = vec!["\"vanilla\"".to_string(), "\"fabric\"".to_string()];
+        rp.extend(enabled.iter().cloned());
+        let preset: Vec<(&str, String)> = vec![
+            ("lang", lang.into()),
+            ("fov", "0.375".into()),              // 70 + 0.375*40 = 85
+            ("mouseSensitivity", "0.125".into()), // slider % = value*200 → 25%
+            ("renderDistance", if perf { "8" } else { "12" }.into()),
+            ("simulationDistance", if perf { "6" } else { "10" }.into()),
+            ("maxFps", "144".into()),
+            ("enableVsync", "false".into()),
+            ("graphicsMode", if perf { "0" } else { "1" }.into()),
+            ("particles", "1".into()),
+            ("entityShadows", (!perf).to_string()),
+            ("gamma", "1.0".into()),
+            ("autoJump", "false".into()),
+            ("fovEffectScale", "0.5".into()),
+            ("soundCategory_music", "0.25".into()),
+            ("narrator", "0".into()),
+            ("tutorialStep", "none".into()),
+            ("skipMultiplayerWarning", "true".into()),
+            ("joinedFirstServer", "true".into()),
+            ("onboardAccessibility", "false".into()),
+            ("resourcePacks", format!("[{}]", rp.join(","))),
+            ("incompatibleResourcePacks", format!("[{}]", enabled.join(","))),
+        ];
+        let existing = tokio::fs::read_to_string(&options).await.unwrap_or_default();
+        let mut lines: Vec<String> = existing.lines().filter(|l| !preset.iter().any(|(k, _)| l.starts_with(&format!("{k}:")))).map(String::from).collect();
+        lines.extend(preset.iter().map(|(k, v)| format!("{k}:{v}")));
+        if tokio::fs::write(&options, lines.join("\n") + "\n").await.is_ok() {
+            let _ = tokio::fs::write(&marker, "").await;
+        }
     }
 
     // 9) Build the command line
@@ -498,7 +581,7 @@ async fn prepare_and_launch(app: AppHandle, server: String) -> Result<(), String
         rt.version = Some(version.clone());
     }
     let shaders: Vec<String> = shader_files.iter().map(|(t, _)| t.clone()).collect();
-    emit(&app, ClientState { state: "running".into(), stage: String::new(), version: Some(version.clone()), mods: mod_names.clone(), shaders: shaders.clone(), ..Default::default() });
+    emit(&app, ClientState { state: "running".into(), stage: String::new(), version: Some(version.clone()), mods: mod_names.clone(), shaders: shaders.clone(), packs: packs.iter().map(|p| p.0.clone()).collect(), ..Default::default() });
     crate::server_process::system_log(&app, &server, tr(&format!("🎮 Minecraft {version} uruchomiony dla {player}"), &format!("🎮 Minecraft {version} launched for {player}")));
 
     let app2 = app.clone();

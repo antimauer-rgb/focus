@@ -1,6 +1,7 @@
 //! Focus — local Minecraft server host. Created by toNyCertified.
 
 mod backups;
+mod custom_plugins;
 mod engines;
 mod files;
 mod java;
@@ -8,8 +9,10 @@ mod launcher;
 mod modrinth;
 mod msauth;
 mod playit;
+mod remote;
 mod scheduler;
 mod server_process;
+mod sftp_client;
 mod sftp_server;
 mod tray;
 
@@ -229,6 +232,12 @@ pub struct AppData {
     pub active_server: Option<String>,
     pub schedules: Vec<ScheduleRule>,
     pub sftp: SftpSettings,
+    pub sftp_profiles: Vec<sftp_client::SftpProfile>,
+    pub sftp_known_hosts: std::collections::HashMap<String, String>,
+    pub shares: Vec<remote::Share>,
+    pub remotes: Vec<remote::RemoteServer>,
+    /// 0 = default (remote::DEFAULT_SHARE_PORT)
+    pub share_port: u16,
 }
 
 impl AppData {
@@ -740,6 +749,7 @@ pub fn run() {
         .setup(|app| {
             tray::create(app.handle())?;
             scheduler::spawn(app.handle().clone());
+            remote::ensure_api(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
@@ -806,6 +816,34 @@ pub fn run() {
             playit::playit_status,
             playit::playit_start,
             playit::playit_stop,
+            custom_plugins::custom_plugins_list,
+            custom_plugins::custom_plugin_set,
+            custom_plugins::custom_plugin_export_source,
+            sftp_client::sftp_client_connect,
+            sftp_client::sftp_client_disconnect,
+            sftp_client::sftp_client_ls,
+            sftp_client::sftp_client_upload,
+            sftp_client::sftp_client_download,
+            sftp_client::sftp_client_delete,
+            sftp_client::sftp_client_rename,
+            sftp_client::sftp_client_mkdir,
+            sftp_client::sftp_client_read_text,
+            sftp_client::sftp_client_write_text,
+            sftp_client::sftp_profiles_list,
+            sftp_client::sftp_profile_save,
+            sftp_client::sftp_profile_delete,
+            sftp_client::sftp_forget_host,
+            sftp_client::local_ls,
+            remote::share_list,
+            remote::share_create,
+            remote::share_update,
+            remote::share_delete,
+            remote::share_set_port,
+            remote::share_invite_code,
+            remote::remote_add,
+            remote::remote_list,
+            remote::remote_remove,
+            remote::remote_call,
             sftp_server::sftp_status,
             sftp_server::sftp_start,
             sftp_server::sftp_stop,

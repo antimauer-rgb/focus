@@ -14,15 +14,18 @@ import { useBlurredImage } from "./hooks/useBlurredImage";
 import { L } from "./lib/i18n";
 import { useApp, type View } from "./store";
 import { BackupsView } from "./views/BackupsView";
+import { CustomPluginsView } from "./views/CustomPluginsView";
 import { EnginesView } from "./views/EnginesView";
 import { FilesView } from "./views/FilesView";
 import { SchedulesView } from "./views/SchedulesView";
 import { ServerView } from "./views/ServerView";
+import { RemoteView } from "./views/RemoteView";
 import { SftpView } from "./views/SftpView";
 
 const views: Record<View, () => JSX.Element | null> = {
   server: ServerView,
   engines: EnginesView,
+  custom: CustomPluginsView,
   files: FilesView,
   backups: BackupsView,
   sftp: SftpView,
@@ -52,22 +55,24 @@ function Splash() {
 }
 
 function MainShell() {
-  const { view, active, setWizardOpen, perf } = useApp();
+  const { view, active, setWizardOpen, perf, activeRemote } = useApp();
   const ViewComp = views[view];
-  const needsServer = view !== "server" || !active;
+  const needsServer = view !== "custom" && (view !== "server" || !active);
   return (
     <motion.div className="flex min-h-0 flex-1" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
       <Sidebar />
       <main className="relative min-w-0 flex-1 overflow-hidden">
         {/* Enter-only page transition: no exit-wait, so a view can never get stuck invisible. */}
         <motion.div
-          key={view + (active?.name ?? "")}
+          key={activeRemote ? `remote-${activeRemote.id}` : view + (active?.name ?? "")}
           className="absolute inset-0 overflow-y-auto px-8 pb-8 pt-4"
           initial={{ opacity: 0, y: perf ? 0 : 10 }}
           animate={{ opacity: 1, y: 0 }}
           transition={perf ? { duration: 0.15 } : { type: "spring", stiffness: 380, damping: 30 }}
         >
-          {!active && needsServer ? (
+          {activeRemote ? (
+            <RemoteView />
+          ) : !active && needsServer ? (
             <EmptyState
               icon={<Server className="h-7 w-7" />}
               title={L("Brak serwerów", "No server yet")}
@@ -122,6 +127,7 @@ export default function App() {
           <AnimatePresence>{showSplash && <Splash key="splash" />}</AnimatePresence>
           <SettingsDrawer />
           <NewServerWizard />
+          <div id="modal-root" className="pointer-events-none absolute inset-0 z-[70] [&>*]:pointer-events-auto" />
           <Toasts />
         </div>
       </div>

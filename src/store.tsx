@@ -1,10 +1,10 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { api, errMsg, type Profile, type Progress, type ServerMeta, type Settings, type StatusInfo } from "./lib/api";
+import { api, errMsg, type Profile, type Progress, type RemoteServer, type ServerMeta, type Settings, type StatusInfo } from "./lib/api";
 import { L, setLang } from "./lib/i18n";
 import { configureSound, play } from "./hooks/useSound";
 
-export type View = "server" | "engines" | "files" | "backups" | "sftp" | "schedules";
+export type View = "server" | "engines" | "custom" | "files" | "backups" | "sftp" | "schedules";
 
 export interface Toast {
   id: number;
@@ -37,6 +37,10 @@ interface Ctx {
   wizardOpen: boolean;
   setWizardOpen: (b: boolean) => void;
   perf: boolean;
+  remotes: RemoteServer[];
+  refreshRemotes: () => Promise<RemoteServer[]>;
+  activeRemote: RemoteServer | null;
+  setActiveRemote: (id: string | null) => void;
 }
 
 const defaultSettings: Settings = {
@@ -61,6 +65,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [view, setView] = useState<View>("server");
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [remotes, setRemotes] = useState<RemoteServer[]>([]);
+  const [activeRemoteId, setActiveRemoteId] = useState<string | null>(null);
   const toastId = useRef(0);
   const progressThrottle = useRef<Record<string, number>>({});
 
@@ -89,6 +95,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const [st, auto] = await Promise.all([api.allStatuses().catch(() => []), api.autoLogin().catch(() => null)]);
         setStatuses(Object.fromEntries(st.map((s) => [s.server, s])));
         if (auto) setProfile(auto);
+        api.remoteList().then(setRemotes).catch(() => {});
       } catch (e) {
         console.error(e);
       } finally {
@@ -150,11 +157,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return s;
   }, []);
 
+  const refreshRemotes = useCallback(async () => {
+    const r = await api.remoteList();
+    setRemotes(r);
+    return r;
+  }, []);
+
   const setActive = useCallback((name: string | null) => {
+    setActiveRemoteId(null);
     setActiveName(name);
     api.setActiveServer(name).catch(() => {});
   }, []);
 
+  const activeRemote = useMemo(() => remotes.find((r) => r.id === activeRemoteId) ?? null, [remotes, activeRemoteId]);
   const active = useMemo(() => servers.find((s) => s.name === activeName) ?? null, [servers, activeName]);
   const statusOf = useCallback((name?: string | null) => (name && statuses[name]?.status) || "OFFLINE", [statuses]);
 
@@ -162,6 +177,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ready, profile, setProfile, settings, updateSettings, servers, refreshServers, active, setActive, statuses, statusOf,
     progress, toast, toasts, dismissToast, totalRamMb, focusRoot, view, setView, drawerOpen, setDrawerOpen, wizardOpen, setWizardOpen,
     perf: settings.performanceMode,
+    remotes, refreshRemotes, activeRemote, setActiveRemote: setActiveRemoteId,
   };
   return <AppCtx.Provider value={value}>{children}</AppCtx.Provider>;
 }

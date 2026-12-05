@@ -1,0 +1,26 @@
+name: BezrobocieZima
+version: '1.0.0'
+main: pl.tonycertified.bezrobocie.BezrobocieZima
+api-version: '1.21'
+author: toNyCertified
+description: Zasiłek na zimę — losowanie w stylu skrzynek CS:GO, Karta MultiSport i Opuszczone Metro.
+website: https://github.com/antimauer-rgb/focus
+commands:
+  zasilek:
+    description: Odbierz zasiłek (raz na 24h) / komendy admina
+    usage: /zasilek [info|npc|usunnpc|reset <gracz>|karta [gracz] [godziny]]
+    aliases: [zasiłek, bezrobocie]
+  metro:
+    description: Konfiguracja strefy Opuszczone Metro
+    usage: /metro <pos1|pos2|wyjscie|spawner|info|wyczysc>
+    permission: bezrobocie.admin
+permissions:
+  bezrobocie.zasilek:
+    description: Odbieranie zasiłku
+    default: true
+  bezrobocie.admin:
+    description: Komendy administracyjne
+    default: op
+  bezrobocie.metro.bypass:
+    description: Wejście do metra bez Karty MultiSport
+    default: false

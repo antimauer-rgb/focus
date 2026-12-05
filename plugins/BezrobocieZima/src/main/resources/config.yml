@@ -1,0 +1,17 @@
+# BezrobocieZima — konfiguracja
+# Cooldown zasiłku (godziny, liczony per UUID gracza)
+cooldown-godziny: 24
+# Ważność Karty MultiSport (godziny czasu rzeczywistego)
+karta-godziny: 72
+# Szanse tierów w procentach (suma nie musi wynosić 100 — liczone proporcjonalnie)
+szanse:
+  szary: 45.0
+  niebieski: 35.0
+  fioletowy: 14.0
+  czerwony: 4.5
+  zloty: 1.5
+# Ogłaszać na czacie dropy czerwone i złote
+oglaszaj-rzadkie: true
+
+# Strefa Opuszczone Metro — ustawiana komendami /metro pos1, /metro pos2, /metro wyjscie
+metro: {}

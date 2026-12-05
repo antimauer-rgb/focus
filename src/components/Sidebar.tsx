@@ -1,27 +1,67 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { L } from "../lib/i18n";
-import { Archive, CalendarClock, ChevronDown, Cpu, FolderTree, LayoutDashboard, Plus, Puzzle, Settings2, Share2, Volume2, VolumeX } from "lucide-react";
+import { Archive, Wand2, CalendarClock, ChevronDown, Cpu, FolderTree, Globe2, KeyRound, LayoutDashboard, Plus, Puzzle, Settings2, Share2, Trash2, Volume2, VolumeX } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import logo from "../assets/logo-256.png";
-import { api, type HostStats } from "../lib/api";
+import { api, errMsg, type HostStats } from "../lib/api";
 import { engineLabel } from "../lib/format";
 import { play } from "../hooks/useSound";
 import { useApp, type View } from "../store";
 import { StatusDot } from "./StatusDot";
-import { cx, spring } from "./ui";
+import { Button, cx, Input, Modal, ModalHeader, spring } from "./ui";
 
 const nav: { id: View; label: () => string; icon: typeof LayoutDashboard }[] = [
   { id: "server", label: () => L("Serwer", "Server"), icon: LayoutDashboard },
   { id: "engines", label: () => L("Silniki i pluginy", "Engines & Plugins"), icon: Puzzle },
+  { id: "custom", label: () => L("Własne pluginy", "Custom plugins"), icon: Wand2 },
   { id: "files", label: () => L("Pliki i konfiguracja", "Files & Config"), icon: FolderTree },
   { id: "backups", label: () => L("Kopie zapasowe", "Backups"), icon: Archive },
-  { id: "sftp", label: () => L("Udostępnianie SFTP", "SFTP Share"), icon: Share2 },
+  { id: "sftp", label: () => L("Udostępnianie i SFTP", "Sharing & SFTP"), icon: Share2 },
   { id: "schedules", label: () => L("Harmonogram", "Schedules"), icon: CalendarClock },
 ];
 
+function JoinModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const { refreshRemotes, setActiveRemote, toast } = useApp();
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const join = async () => {
+    setBusy(true);
+    try {
+      const r = await api.remoteAdd(code);
+      await refreshRemotes();
+      setActiveRemote(r.id);
+      toast(L(`Dodano serwer „${r.server}” od ${r.owner || "ziomka"}`, `Added “${r.server}” from ${r.owner || "your friend"}`), "success");
+      setCode("");
+      onClose();
+    } catch (e) {
+      toast(errMsg(e), "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal open={open} onClose={onClose}>
+      <ModalHeader title={L("Dołącz do serwera ziomka", "Join a friend's server")} subtitle={L("Wklej kod zaproszenia FOCUS-… od właściciela", "Paste the FOCUS-… invite code from the owner")} icon={<KeyRound className="h-5 w-5" />} onClose={onClose} />
+      <div className="space-y-3 p-6">
+        <Input autoFocus className="font-mono text-xs" placeholder="FOCUS-eyJoIjoi…" value={code} onChange={(e) => setCode(e.target.value)} onKeyDown={(e) => e.key === "Enter" && join()} />
+        <p className="text-[11.5px] text-slate-500">
+          {L("Po dodaniu serwer pojawi się na Twojej liście — zarządzasz nim w zakresie uprawnień nadanych przez właściciela.", "Once added, the server appears in your list — you can manage it within the permissions the owner granted.")}
+        </p>
+      </div>
+      <div className="flex justify-end gap-2 border-t border-white/[0.06] px-6 py-4">
+        <Button onClick={onClose}>{L("Anuluj", "Cancel")}</Button>
+        <Button variant="primary" loading={busy} disabled={!code.trim()} icon={<KeyRound className="h-4 w-4" />} onClick={join}>
+          {L("Dołącz", "Join")}
+        </Button>
+      </div>
+    </Modal>
+  );
+}
+
 function ServerSelector() {
-  const { servers, active, setActive, statusOf, setWizardOpen } = useApp();
+  const { servers, active, setActive, statusOf, setWizardOpen, remotes, activeRemote, setActiveRemote, refreshRemotes, toast } = useApp();
   const [open, setOpen] = useState(false);
+  const [joinOpen, setJoinOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const close = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false);
@@ -40,10 +80,16 @@ function ServerSelector() {
           }}
           className="flex h-12 w-full items-center gap-2.5 rounded-xl border border-white/10 bg-black/25 px-3 text-left transition hover:border-neon-purple/40"
         >
-          <StatusDot status={statusOf(active?.name)} size={8} />
+          {activeRemote ? <Globe2 className="h-4 w-4 shrink-0 text-neon-cyan" /> : <StatusDot status={statusOf(active?.name)} size={8} />}
           <div className="min-w-0 flex-1">
-            <div className="truncate text-[13px] font-semibold text-white">{active?.name ?? L("Brak serwera", "No server")}</div>
-            <div className="truncate text-[11px] text-slate-500">{active ? `${engineLabel[active.engine]} ${active.mcVersion}` : L("Stwórz go, by zacząć", "Create one to begin")}</div>
+            <div className="truncate text-[13px] font-semibold text-white">{activeRemote ? activeRemote.server : active?.name ?? L("Brak serwera", "No server")}</div>
+            <div className="truncate text-[11px] text-slate-500">
+              {activeRemote
+                ? `${L("od", "by")} ${activeRemote.owner || "?"} · ${engineLabel[activeRemote.engine] ?? activeRemote.engine} ${activeRemote.mcVersion}`
+                : active
+                  ? `${engineLabel[active.engine]} ${active.mcVersion}`
+                  : L("Stwórz go, by zacząć", "Create one to begin")}
+            </div>
           </div>
           <motion.span animate={{ rotate: open ? 180 : 0 }} transition={spring}>
             <ChevronDown className="h-4 w-4 text-slate-400" />
@@ -68,7 +114,7 @@ function ServerSelector() {
                     setActive(s.name);
                     setOpen(false);
                   }}
-                  className={cx("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/[0.06]", s.name === active?.name && "bg-neon-purple/15")}
+                  className={cx("flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/[0.06]", !activeRemote && s.name === active?.name && "bg-neon-purple/15")}
                 >
                   <StatusDot status={statusOf(s.name)} size={7} />
                   <div className="min-w-0 flex-1">
@@ -79,9 +125,59 @@ function ServerSelector() {
                   </div>
                 </button>
               ))}
+              {remotes.length > 0 && (
+                <div className="mt-1 border-t border-white/[0.06] px-2.5 pb-1 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-500">
+                  {L("Udostępnione dla Ciebie", "Shared with you")}
+                </div>
+              )}
+              {remotes.map((r) => (
+                <div key={r.id} className={cx("group flex items-center gap-2.5 rounded-lg px-2.5 py-2 transition hover:bg-white/[0.06]", activeRemote?.id === r.id && "bg-neon-cyan/15")}>
+                  <button
+                    className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                    onClick={() => {
+                      play("click");
+                      setActiveRemote(r.id);
+                      setOpen(false);
+                    }}
+                  >
+                    <Globe2 className="h-3.5 w-3.5 shrink-0 text-neon-cyan" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-[13px] text-white">{r.server}</div>
+                      <div className="truncate text-[11px] text-slate-500">
+                        {L("od", "by")} {r.owner || "?"} · {r.full ? L("pełna kontrola", "full control") : `${r.perms.length} ${L("uprawn.", "perms")}`}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    title={L("Usuń z listy", "Remove from list")}
+                    className="rounded p-1 text-slate-500 opacity-0 transition hover:text-rose-300 group-hover:opacity-100"
+                    onClick={async () => {
+                      try {
+                        await api.remoteRemove(r.id);
+                        if (activeRemote?.id === r.id) setActiveRemote(null);
+                        await refreshRemotes();
+                      } catch (e) {
+                        toast(errMsg(e), "error");
+                      }
+                    }}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              ))}
+              <button
+                onClick={() => {
+                  setOpen(false);
+                  setJoinOpen(true);
+                }}
+                className="mt-1 flex w-full items-center gap-2 rounded-lg border border-dashed border-white/10 px-2.5 py-2 text-left text-xs text-slate-400 transition hover:border-neon-cyan/50 hover:text-white"
+              >
+                <KeyRound className="h-3.5 w-3.5" /> {L("Dołącz kodem zaproszenia", "Join with an invite code")}
+              </button>
             </motion.div>
           )}
         </AnimatePresence>
+        <JoinModal open={joinOpen} onClose={() => setJoinOpen(false)} />
       </div>
       <motion.button
         whileHover={{ scale: 1.06, rotate: 90 }}
@@ -140,7 +236,7 @@ function HostMonitor() {
 }
 
 export function Sidebar() {
-  const { view, setView, profile, settings, updateSettings, setDrawerOpen } = useApp();
+  const { view, setView, profile, settings, updateSettings, setDrawerOpen, activeRemote } = useApp();
   return (
     <aside className="relative flex w-[268px] shrink-0 flex-col gap-4 border-r border-white/[0.06] bg-black/20 pb-3 backdrop-blur-xl">
       <div className="flex items-center gap-3 px-5 pt-3">
@@ -153,6 +249,14 @@ export function Sidebar() {
 
       <ServerSelector />
 
+      {activeRemote ? (
+        <div className="mx-3 rounded-xl border border-neon-cyan/30 bg-neon-cyan/[0.07] p-3 text-xs text-sky-100/90">
+          <div className="mb-1 flex items-center gap-1.5 font-semibold text-white">
+            <Globe2 className="h-3.5 w-3.5 text-neon-cyan" /> {L("Serwer ziomka", "Friend's server")}
+          </div>
+          {L("Zarządzasz zdalnie serwerem", "You're remotely managing")} „{activeRemote.server}”. {L("Wybierz swój serwer z listy, żeby wrócić.", "Pick one of your servers to go back.")}
+        </div>
+      ) : (
       <nav className="flex flex-col gap-1 px-3">
         {nav.map((n) => {
           const isActive = view === n.id;
@@ -182,6 +286,7 @@ export function Sidebar() {
           );
         })}
       </nav>
+      )}
 
       <div className="mt-auto space-y-3 px-3">
         <HostMonitor />

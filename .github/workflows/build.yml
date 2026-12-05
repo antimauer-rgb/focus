@@ -52,6 +52,17 @@ jobs:
       - name: Install frontend deps
         run: npm ci
 
+      # Custom Minecraft plugins (BezrobocieZima.jar) are embedded into the app binary.
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build custom plugins
+        run: python plugins/build_plugins.py
+
       # generate_context!() embeds ../dist, so it must exist before cargo check.
       - name: Build frontend
         run: npm run build
