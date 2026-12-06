@@ -463,9 +463,17 @@ export const spotifyApi = {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   call: <T = any>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown) => invoke<T>("spotify_call", { method, path, body: body ?? null }),
   handoff: (backMs: number) => invoke<void>("spotify_handoff", { backMs }),
+  /** Plays on the best device, starting Spotify hidden in the background when none is running. */
+  play: (body?: unknown) => invoke<void>("spotify_play", { body: body ?? null }),
   lyrics: (artist: string, title: string, album: string, durationMs: number) => invoke<Lyrics | null>("lyrics_get", { artist, title, album, durationMs }),
   vizStart: () => invoke<void>("viz_start"),
   vizStop: () => invoke<void>("viz_stop"),
+};
+
+export const islandApi = {
+  content: (has: boolean) => invoke<void>("island_content", { has }),
+  resize: (expanded: boolean) => invoke<void>("island_resize", { expanded }),
+  openMain: () => invoke<void>("island_open_main"),
 };
 
 export const errMsg = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));

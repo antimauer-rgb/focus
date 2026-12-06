@@ -113,11 +113,11 @@ export function TitleBar() {
         <span data-tauri-drag-region className="font-display text-[13px] font-semibold tracking-[0.3em] text-slate-300">FOCUS</span>
         {profile && <SectionSwitch />}
       </div>
-      <div data-tauri-drag-region className="flex flex-1 items-center justify-center gap-3">
-        {profile && <DynamicIsland />}
+      {/* island is absolutely pinned to the exact centre of the title bar */}
+      {profile && <DynamicIsland />}
+      <div data-tauri-drag-region className="flex flex-1 items-center justify-end gap-3">
         {profile && active && section === "servers" && (
           <motion.div
-            layout
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
             className="pointer-events-none flex items-center gap-2 rounded-full border border-white/10 bg-black/30 px-3 py-1 text-xs backdrop-blur"

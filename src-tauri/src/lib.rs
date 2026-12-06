@@ -6,6 +6,7 @@ mod custom_plugins;
 mod engines;
 mod files;
 mod instances;
+mod island;
 mod java;
 mod launcher;
 mod modrinth;
@@ -768,19 +769,36 @@ pub fn run() {
         .manage(state)
         .setup(|app| {
             tray::create(app.handle())?;
+            if let Err(e) = island::create(app.handle()) {
+                eprintln!("[Focus] island window: {e}");
+            }
             scheduler::spawn(app.handle().clone());
             remote::ensure_api(app.handle());
             client_api::start(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
-                let app = window.app_handle();
-                let state = app.state::<AppState>();
-                if state.settings().minimize_to_tray && !state.quitting.load(std::sync::atomic::Ordering::SeqCst) {
-                    api.prevent_close();
-                    let _ = window.hide();
+            if window.label() != "main" {
+                return;
+            }
+            let app = window.app_handle();
+            match event {
+                WindowEvent::CloseRequested { api, .. } => {
+                    let state = app.state::<AppState>();
+                    if state.settings().minimize_to_tray && !state.quitting.load(std::sync::atomic::Ordering::SeqCst) {
+                        api.prevent_close();
+                        let _ = window.hide();
+                        island::set_main_away(app, true);
+                    }
                 }
+                WindowEvent::Resized(_) => {
+                    let away = window.is_minimized().unwrap_or(false) || !window.is_visible().unwrap_or(true);
+                    island::set_main_away(app, away);
+                }
+                WindowEvent::Focused(true) => island::set_main_away(app, false),
+                // The island window would otherwise keep the process alive after main closes.
+                WindowEvent::Destroyed => quit_app(app),
+                _ => {}
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -921,6 +939,10 @@ pub fn run() {
             spotify::spotify_logout,
             spotify::spotify_call,
             spotify::spotify_handoff,
+            spotify::spotify_play,
+            island::island_content,
+            island::island_resize,
+            island::island_open_main,
             spotify::lyrics_get,
             viz::viz_start,
             viz::viz_stop,

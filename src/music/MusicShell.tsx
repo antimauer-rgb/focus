@@ -127,8 +127,8 @@ function Setup() {
         </div>
         <p className="mt-6 rounded-xl border border-amber-300/20 bg-amber-300/[0.06] px-3 py-2 text-[11.5px] text-amber-100/80">
           {L(
-            "Spotify wymaga Premium do sterowania odtwarzaniem. Muzyka gra w Twojej aplikacji Spotify (PC/telefon) — Focus jest pilotem, więc nigdy nie zagrają dwie piosenki naraz.",
-            "Spotify requires Premium for playback control. Music plays in your Spotify app (PC/phone) — Focus is the remote, so two songs never play at once.",
+            "Wymagane Spotify Premium. Słuchasz w Focus i w grze — dźwięk gra zainstalowana aplikacja Spotify, którą Focus sam uruchamia niewidocznie w tle (Spotify nie pozwala innym programom odtwarzać dźwięku samodzielnie). Dzięki temu nigdy nie zagrają dwie piosenki naraz.",
+            "Spotify Premium required. Listen in Focus and in game — audio comes from the installed Spotify app, which Focus starts hidden in the background (Spotify doesn't let other programs play its audio themselves). So two songs never play at once.",
           )}
         </p>
       </motion.div>
@@ -501,7 +501,7 @@ function AnimatedBackdrop({ image }: { image: string | null }) {
 }
 
 function NowPlaying() {
-  const { playback, palette, error, refresh } = useMusic();
+  const { playback, palette, error, control, engine } = useMusic();
   const [mode, setMode] = useState<VizMode>(() => (localStorage.getItem("focus.viz") as VizMode) || "ring");
   const [showLyrics, setShowLyrics] = useState(() => localStorage.getItem("focus.lyrics") !== "0");
   const coverRef = useRef<HTMLDivElement>(null);
@@ -527,18 +527,17 @@ function NowPlaying() {
       <div className="relative flex h-full flex-col items-center justify-center gap-4 text-center">
         <AnimatedBackdrop image={null} />
         <Disc3 className="relative h-16 w-16 animate-spin text-white/30 [animation-duration:6s]" />
-        <div className="relative font-display text-xl font-bold text-white">{L("Nic teraz nie gra", "Nothing playing")}</div>
+        <div className="relative font-display text-xl font-bold text-white">{engine ? L("Uruchamiam odtwarzanie…", "Starting playback…") : L("Nic teraz nie gra", "Nothing playing")}</div>
         <div className="relative max-w-sm text-sm text-white/50">
-          {error ?? L("Wybierz playlistę z biblioteki albo puść coś w aplikacji Spotify — Focus od razu to złapie.", "Pick a playlist from your library or play something in the Spotify app — Focus picks it up instantly.")}
+          {engine
+            ? L("Focus włącza silnik Spotify w tle — to zajmuje kilka sekund tylko za pierwszym razem.", "Focus is starting the Spotify engine in the background — only takes a few seconds the first time.")
+            : L("Wybierz playlistę z biblioteki albo wciśnij Graj, żeby wznowić ostatnią muzykę.", "Pick a playlist from your library or press Play to resume your last music.")}
         </div>
-        <div className="relative flex gap-2">
-          <Button variant="ghost" size="sm" icon={<ExternalLink className="h-3.5 w-3.5" />} onClick={() => api.openUrl("spotify:")}>
-            {L("Otwórz Spotify", "Open Spotify")}
-          </Button>
-          <Button variant="subtle" size="sm" onClick={refresh}>
-            {L("Odśwież", "Refresh")}
-          </Button>
-        </div>
+        <motion.button whileHover={{ scale: 1.06 }} whileTap={{ scale: 0.92 }} disabled={!!engine} onClick={() => control("toggle")} className="relative flex h-12 items-center gap-2 rounded-full bg-[#1ed760] px-6 font-semibold text-black shadow-[0_8px_30px_-6px_#1ed760] disabled:opacity-60">
+          {engine ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5 fill-current" />}
+          {L("Graj", "Play")}
+        </motion.button>
+        {error && !/urządzeni|device/i.test(error) && <div className="relative max-w-sm text-xs text-rose-300/80">{error}</div>}
       </div>
     );
   }

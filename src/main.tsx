@@ -10,6 +10,7 @@ import "./index.css";
 import App from "./App";
 import { AppProvider } from "./store";
 import { ErrorBoundary } from "./components/ErrorBoundary";
+import { DesktopIsland } from "./music/DesktopIsland";
 
 // Log stray promise rejections instead of letting them wedge the UI.
 window.addEventListener("unhandledrejection", (e) => console.warn("[Focus] unhandled rejection:", e.reason));
@@ -20,12 +21,20 @@ document.addEventListener("contextmenu", (e) => {
   if (!t.closest("input, textarea, .selectable")) e.preventDefault();
 });
 
+const isIsland = new URLSearchParams(location.search).has("island");
+
 ReactDOM.createRoot(document.getElementById("root") as HTMLElement).render(
-  <React.StrictMode>
+  isIsland ? (
     <ErrorBoundary>
-      <AppProvider>
-        <App />
-      </AppProvider>
+      <DesktopIsland />
     </ErrorBoundary>
-  </React.StrictMode>,
+  ) : (
+    <React.StrictMode>
+      <ErrorBoundary>
+        <AppProvider>
+          <App />
+        </AppProvider>
+      </ErrorBoundary>
+    </React.StrictMode>
+  ),
 );

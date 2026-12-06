@@ -9,6 +9,11 @@ let current: Lang = "pl";
 export const setLang = (l: Lang) => {
   current = l;
   document.documentElement.lang = l;
+  try {
+    localStorage.setItem("focus.lang", l); // shared with the desktop island window
+  } catch {
+    /* ignore */
+  }
 };
 
 export const getLang = () => current;

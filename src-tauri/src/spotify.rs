@@ -286,15 +286,99 @@ pub async fn now_playing(app: &AppHandle) -> Result<Value, String> {
     }))
 }
 
+// ---------------------------------------------------------------------------
+// Playback engine: Spotify only lets its own clients stream audio (the Web Playback SDK
+// needs browser DRM that the Windows WebView doesn't have), so Focus quietly starts the
+// installed Spotify app minimised in the background and plays through it.
+// ---------------------------------------------------------------------------
+
+fn spotify_exe() -> Option<std::path::PathBuf> {
+    let mut c = vec![];
+    if let Some(d) = dirs::data_dir() {
+        c.push(d.join("Spotify").join("Spotify.exe")); // classic installer (%APPDATA%)
+    }
+    if let Some(d) = dirs::data_local_dir() {
+        c.push(d.join("Microsoft").join("WindowsApps").join("Spotify.exe")); // Microsoft Store alias
+    }
+    c.into_iter().find(|p| p.exists())
+}
+
+fn this_pc() -> String {
+    std::env::var("COMPUTERNAME").unwrap_or_default().to_lowercase()
+}
+
+/// Picks the best device to play on: the active one, then this PC, then any computer.
+fn pick_device(devs: &Value) -> Option<String> {
+    let list = devs["devices"].as_array()?;
+    let me = this_pc();
+    list.iter()
+        .find(|d| d["is_active"].as_bool().unwrap_or(false))
+        .or_else(|| list.iter().find(|d| d["type"] == "Computer" && !me.is_empty() && d["name"].as_str().unwrap_or("").to_lowercase() == me))
+        .or_else(|| list.iter().find(|d| d["type"] == "Computer"))
+        .or_else(|| list.first())
+        .and_then(|d| d["id"].as_str().map(String::from))
+}
+
+/// Returns a device id ready for playback, launching Spotify in the background if needed.
+pub async fn ensure_device(app: &AppHandle) -> Result<String, String> {
+    let devs = call(app, "GET", "/v1/me/player/devices", None).await?;
+    if let Some(id) = pick_device(&devs) {
+        return Ok(id);
+    }
+    let Some(exe) = spotify_exe() else {
+        return Err(tr(
+            "Do grania potrzebna jest zainstalowana aplikacja Spotify (Focus uruchamia ją w tle, niewidocznie). Zainstaluj ją z Microsoft Store albo spotify.com.",
+            "Playback needs the Spotify app installed (Focus runs it hidden in the background). Install it from the Microsoft Store or spotify.com.",
+        ));
+    };
+    let _ = app.emit("spotify-engine", "starting");
+    let mut cmd = std::process::Command::new(&exe);
+    cmd.arg("--minimized");
+    crate::no_window_std(&mut cmd);
+    cmd.spawn().map_err(|e| format!("Spotify: {e}"))?;
+    // Wait for it to register as a Connect device.
+    for _ in 0..40 {
+        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+        if let Ok(d) = call(app, "GET", "/v1/me/player/devices", None).await {
+            if let Some(id) = pick_device(&d) {
+                let _ = app.emit("spotify-engine", "ready");
+                return Ok(id);
+            }
+        }
+    }
+    let _ = app.emit("spotify-engine", "failed");
+    Err(tr("Spotify uruchomił się, ale nie zgłosił się jako urządzenie — zaloguj się w nim raz na to samo konto.", "Spotify started but didn't show up as a device — sign in to it once with the same account."))
+}
+
+/// Starts playback (optionally of a context / uris body) on the best device, launching Spotify if needed.
+pub async fn play_on_device(app: &AppHandle, body: Option<Value>) -> Result<(), String> {
+    let id = ensure_device(app).await?;
+    call(app, "PUT", &format!("/v1/me/player/play?device_id={id}"), body).await?;
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn spotify_play(app: AppHandle, body: Option<Value>) -> Result<(), String> {
+    play_on_device(&app, body).await?;
+    let _ = app.emit("spotify-changed", "play");
+    Ok(())
+}
+
 pub async fn control(app: &AppHandle, action: &str, args: &Value) -> Result<(), String> {
     match action {
         "toggle" => {
             let p = call(app, "GET", "/v1/me/player", None).await?;
             let playing = p["is_playing"].as_bool().unwrap_or(false);
-            call(app, "PUT", if playing { "/v1/me/player/pause" } else { "/v1/me/player/play" }, None).await?;
+            if playing {
+                call(app, "PUT", "/v1/me/player/pause", None).await?;
+            } else if p.is_null() || p["device"].is_null() {
+                play_on_device(app, None).await?;
+            } else {
+                call(app, "PUT", "/v1/me/player/play", None).await?;
+            }
         }
         "play" => {
-            call(app, "PUT", "/v1/me/player/play", None).await?;
+            play_on_device(app, None).await?;
         }
         "pause" => {
             call(app, "PUT", "/v1/me/player/pause", None).await?;

@@ -2,7 +2,10 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Focus main window: window controls, events, dialogs",
-  "windows": ["main"],
+  "windows": [
+    "main",
+    "island"
+  ],
   "permissions": [
     "core:default",
     "core:window:allow-minimize",

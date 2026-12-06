@@ -1,6 +1,6 @@
 import { listen } from "@tauri-apps/api/event";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
-import { errMsg, spotifyApi, type Lyrics, type SpotifyStatus } from "../lib/api";
+import { errMsg, islandApi, spotifyApi, type Lyrics, type SpotifyStatus } from "../lib/api";
 import { useApp } from "../store";
 
 export interface SpImage {
@@ -34,7 +34,7 @@ export interface Palette {
   b: string;
   c: string;
 }
-const DEFAULT_PALETTE: Palette = { a: "#a855f7", b: "#38bdf8", c: "#e879f9" };
+export const DEFAULT_PALETTE: Palette = { a: "#a855f7", b: "#38bdf8", c: "#e879f9" };
 
 export const pickImage = (imgs: SpImage[] | undefined, min = 0) => {
   if (!imgs?.length) return null;
@@ -61,11 +61,12 @@ interface MusicCtx {
   playContext: (contextUri: string, offset?: { uri?: string; position?: number }) => Promise<void>;
   playUris: (uris: string[], offsetUri?: string) => Promise<void>;
   handoffPulse: number;
+  engine: string | null;
 }
 
 const Ctx = createContext<MusicCtx | null>(null);
 
-function toPlayback(p: any): Playback | null {
+export function toPlayback(p: any): Playback | null {
   if (!p || !p.item) return null;
   return {
     isPlaying: !!p.is_playing,
@@ -80,7 +81,7 @@ function toPlayback(p: any): Playback | null {
   };
 }
 
-async function extractPalette(url: string): Promise<Palette> {
+export async function extractPalette(url: string): Promise<Palette> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = "anonymous";
@@ -133,7 +134,7 @@ async function extractPalette(url: string): Promise<Palette> {
 }
 
 export function MusicProvider({ children }: { children: React.ReactNode }) {
-  const { toast, section } = useApp();
+  const { toast, section, setSection } = useApp();
   const [status, setStatus] = useState<SpotifyStatus | null>(null);
   const [playback, setPlayback] = useState<Playback | null>(null);
   const [palette, setPalette] = useState<Palette>(DEFAULT_PALETTE);
@@ -141,6 +142,8 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
   const [lyricsLoading, setLyricsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [handoffPulse, setHandoffPulse] = useState(0);
+  /** "starting" while Focus boots the hidden playback engine */
+  const [engine, setEngine] = useState<string | null>(null);
   const pbRef = useRef<Playback | null>(null);
   pbRef.current = playback;
   const trackId = playback?.track?.id;
@@ -179,6 +182,18 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
       un3.then((f) => f());
     };
   }, [refresh, refreshStatus]);
+
+  // Tell the desktop island whether there is anything to show once the window goes to the tray.
+  const hasTrack = !!(status?.loggedIn && playback?.track);
+  useEffect(() => {
+    islandApi.content(hasTrack).catch(() => {});
+  }, [hasTrack]);
+  useEffect(() => {
+    const un = listen("open-music", () => setSection("music"));
+    return () => {
+      un.then((f) => f());
+    };
+  }, [setSection]);
 
   // Poll: faster while the music tab is open, slower in the background.
   useEffect(() => {
@@ -251,25 +266,15 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
     [refresh, toast, progressNow],
   );
 
-  const ensureDevice = useCallback(async (): Promise<string | null> => {
-    if (pbRef.current?.device?.id) return null; // an active device exists — no need to target one
-    const d = await spotifyApi.call<{ devices: { id: string; type: string; is_active: boolean }[] }>("GET", "/v1/me/player/devices");
-    const list = d?.devices ?? [];
-    const pick = list.find((x) => x.is_active) ?? list.find((x) => x.type === "Computer") ?? list[0];
-    if (!pick) throw new Error("NO_DEVICE");
-    return pick.id;
-  }, []);
 
   const control = useCallback<MusicCtx["control"]>(
     async (action, value) => {
       const p = pbRef.current;
       if (action === "toggle") {
-        if (!p) {
-          // nothing loaded on any device yet: resume on the best available device
-          return wrap(async () => {
-            const dev = await ensureDevice().catch(() => null);
-            await spotifyApi.call("PUT", `/v1/me/player/play${dev ? `?device_id=${dev}` : ""}`);
-          });
+        if (!p || !p.device) {
+          // nothing loaded yet: Focus starts the playback engine (Spotify, hidden) and plays
+          setEngine("starting");
+          return wrap(() => spotifyApi.play().finally(() => setEngine(null)));
         }
         return wrap(() => spotifyApi.call("PUT", p.isPlaying ? "/v1/me/player/pause" : "/v1/me/player/play"), (x) => ({ ...x, isPlaying: !x.isPlaying }));
       }
@@ -281,7 +286,7 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
         return wrap(() => spotifyApi.call("PUT", `/v1/me/player/repeat?state=${next}`), (x) => ({ ...x, repeat: next }));
       }
     },
-    [wrap, ensureDevice],
+    [wrap],
   );
 
   const seek = useCallback((ms: number) => wrap(() => spotifyApi.call("PUT", `/v1/me/player/seek?position_ms=${Math.max(0, Math.round(ms))}`), (x) => ({ ...x, progress: ms })), [wrap]);
@@ -289,23 +294,24 @@ export function MusicProvider({ children }: { children: React.ReactNode }) {
 
   const startPlay = useCallback(
     async (body: unknown) => {
+      if (!pbRef.current?.device) setEngine("starting");
       try {
-        const dev = await ensureDevice();
-        await spotifyApi.call("PUT", `/v1/me/player/play${dev ? `?device_id=${dev}` : ""}`, body);
+        await spotifyApi.play(body);
       } catch (e) {
-        const m = errMsg(e);
-        toast(m === "NO_DEVICE" || /NO_DEVICE/.test(m) ? "Otwórz aplikację Spotify (na PC albo telefonie) — Focus steruje nią jak pilot." : m, "error");
+        toast(errMsg(e), "error");
+      } finally {
+        setEngine(null);
       }
       setTimeout(refresh, 400);
     },
-    [ensureDevice, refresh, toast],
+    [refresh, toast],
   );
   const playContext = useCallback<MusicCtx["playContext"]>((contextUri, offset) => startPlay({ context_uri: contextUri, ...(offset ? { offset } : {}) }), [startPlay]);
   const playUris = useCallback<MusicCtx["playUris"]>((uris, offsetUri) => startPlay({ uris: uris.slice(0, 100), ...(offsetUri ? { offset: { uri: offsetUri } } : {}) }), [startPlay]);
 
   const value = useMemo<MusicCtx>(
-    () => ({ status, refreshStatus, playback, palette, lyrics, lyricsLoading, error, refresh, progressNow, control, seek, setVolume, playContext, playUris, handoffPulse }),
-    [status, refreshStatus, playback, palette, lyrics, lyricsLoading, error, refresh, progressNow, control, seek, setVolume, playContext, playUris, handoffPulse],
+    () => ({ status, refreshStatus, playback, palette, lyrics, lyricsLoading, error, refresh, progressNow, control, seek, setVolume, playContext, playUris, handoffPulse, engine }),
+    [status, refreshStatus, playback, palette, lyrics, lyricsLoading, error, refresh, progressNow, control, seek, setVolume, playContext, playUris, handoffPulse, engine],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
