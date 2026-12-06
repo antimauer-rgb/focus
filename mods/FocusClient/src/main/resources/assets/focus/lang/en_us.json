@@ -4,5 +4,9 @@
   "key.focus.zoom": "Zoom",
   "key.focus.freelook": "Freelook",
   "key.focus.hud": "HUD editor",
-  "key.focus.perspective": "Cycle perspective (Focus)"
+  "key.focus.perspective": "Cycle perspective (Focus)",
+  "key.focus.music": "Music player (Spotify)",
+  "key.focus.music_toggle": "Music: play / pause",
+  "key.focus.music_next": "Music: next track",
+  "key.focus.music_prev": "Music: previous track"
 }

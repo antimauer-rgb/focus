@@ -1,15 +1,14 @@
 import { listen } from "@tauri-apps/api/event";
 import { AnimatePresence, motion } from "framer-motion";
-import { Activity, Cable, Clock, Crown, ExternalLink, Gamepad2, Globe, Home, Loader2, Play, Power, RotateCw, Skull, Sparkles, Square, Trash2, Users, Wifi } from "lucide-react";
+import { Activity, Cable, Clock, ExternalLink, Globe, Home, Loader2, Play, Power, RotateCw, Square, Trash2, Users, Wifi } from "lucide-react";
 import { useEffect, useState } from "react";
 import { MiniConsole } from "../components/Console";
 import { DownloadProgress } from "../components/DownloadProgress";
 import { AreaSpark, RingGauge } from "../components/Gauges";
 import { StatusDot, statusColor, statusLabel } from "../components/StatusDot";
-import { Badge, Button, CopyButton, cx, GlassCard, Modal, ModalHeader, ProgressBar, stagger } from "../components/ui";
-import { api, errMsg, type ClientState, type PlayitState, type ProcStats } from "../lib/api";
+import { Badge, Button, CopyButton, cx, GlassCard, Modal, ModalHeader, stagger } from "../components/ui";
+import { api, errMsg, type PlayitState, type ProcStats } from "../lib/api";
 import { L } from "../lib/i18n";
-import { play } from "../hooks/useSound";
 import { engineLabel, fmtUptime } from "../lib/format";
 import { useApp } from "../store";
 
@@ -306,149 +305,6 @@ function Telemetry() {
   );
 }
 
-function PlayCard() {
-  const { active, profile, setProfile, toast, statusOf } = useApp();
-  const s = active!;
-  const [cs, setCs] = useState<ClientState>({ state: "idle", stage: "", done: 0, total: 0, version: null, error: null, mods: [], shaders: [] });
-  const [busy, setBusy] = useState(false);
-  const [msBusy, setMsBusy] = useState(false);
-
-  useEffect(() => {
-    api.clientStatus().then(setCs).catch(() => {});
-    const un = listen<ClientState>("client-state", (e) => {
-      setCs((prev) => ({ ...e.payload, mods: e.payload.mods.length ? e.payload.mods : prev.mods, shaders: e.payload.shaders.length ? e.payload.shaders : prev.shaders, packs: e.payload.packs?.length ? e.payload.packs : prev.packs }));
-      if (e.payload.state === "running") play("online");
-    });
-    return () => {
-      un.then((f) => f());
-    };
-  }, []);
-
-  const launch = async () => {
-    setBusy(true);
-    play("whoosh");
-    try {
-      await api.launchMinecraft(s.name);
-    } catch (e) {
-      toast(errMsg(e), "error");
-    } finally {
-      setBusy(false);
-    }
-  };
-  const kill = async () => {
-    try {
-      await api.killMinecraft();
-      toast(L("Proces Minecrafta zabity", "Minecraft process killed"), "info");
-    } catch (e) {
-      toast(errMsg(e), "error");
-    }
-  };
-  const msLogin = async () => {
-    setMsBusy(true);
-    try {
-      const p = await api.msLogin();
-      setProfile(p);
-      toast(L(`Zalogowano jako ${p.username} — można grać!`, `Signed in as ${p.username} — ready to play!`), "success");
-    } catch (e) {
-      toast(errMsg(e), "error");
-    } finally {
-      setMsBusy(false);
-    }
-  };
-
-  const premium = !!profile?.premium;
-  const preparing = cs.state === "preparing" || (busy && cs.state !== "running");
-  const runningGame = cs.state === "running";
-  const serverUp = statusOf(s.name) === "ONLINE";
-  const pct = cs.total ? (cs.done / cs.total) * 100 : preparing ? 8 : 0;
-  const shaderNames = cs.shaders.length ? cs.shaders : ["MakeUp", "Miniature", "Complementary", "Unbound", "BSL", "Sildur's", "Solas", "Photon", "Bliss"];
-  const packCount = cs.packs?.length || 10;
-
-  return (
-    <GlassCard glow={runningGame ? "green" : preparing ? "purple" : null} className="col-span-12 overflow-hidden p-5">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_100%_0%,rgba(52,211,153,.12),transparent_50%)]" />
-      <div className="relative flex items-center gap-5">
-        <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-emerald-300/30 bg-gradient-to-br from-emerald-400/25 to-neon-cyan/10">
-          <Gamepad2 className="h-7 w-7 text-emerald-200" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <h3 className="font-display text-lg font-semibold text-white">{L("Szybka gra", "Quick play")}</h3>
-            <Badge tone="green">
-              Minecraft {s.mcVersion}
-            </Badge>
-            {runningGame && <Badge tone="cyan">{L("W GRZE", "IN GAME")}</Badge>}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-            {["Fabric", "Sodium", "Iris"].map((m) => (
-              <span key={m} className="rounded-md border border-white/10 bg-white/[0.05] px-1.5 py-0.5 text-slate-300">
-                {m}
-              </span>
-            ))}
-            <Sparkles className="ml-1 h-3 w-3 text-amber-300" />
-            {shaderNames.slice(0, 4).map((m) => (
-              <span key={m} className="rounded-md border border-amber-300/25 bg-amber-300/[0.07] px-1.5 py-0.5 text-amber-100/90">
-                {m}
-              </span>
-            ))}
-            {shaderNames.length > 4 && (
-              <span title={shaderNames.join(", ")} className="rounded-md border border-amber-300/25 bg-amber-300/[0.07] px-1.5 py-0.5 text-amber-100/90">
-                +{shaderNames.length - 4} {L("shaderów", "shaders")}
-              </span>
-            )}
-            <span className="rounded-md border border-neon-cyan/25 bg-neon-cyan/[0.07] px-1.5 py-0.5 text-sky-100/90">
-              {packCount} {L("paczek tekstur", "texture packs")}
-            </span>
-          </div>
-          <div className="mt-1.5 text-[11.5px] text-slate-500">
-            {serverUp
-              ? L(`Po starcie gra sama wbije na localhost:${s.port}`, `The game auto-joins localhost:${s.port}`)
-              : L(`Odpal serwer, a gra sama wbije na localhost:${s.port}`, `Start the server and the game auto-joins localhost:${s.port}`)}
-          </div>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          {!premium ? (
-            <Button variant="primary" size="lg" loading={msBusy} icon={<Crown className="h-4 w-4" />} onClick={msLogin}>
-              {L("Zaloguj Microsoft, by grać", "Sign in with Microsoft to play")}
-            </Button>
-          ) : runningGame ? (
-            <Button variant="danger" size="lg" icon={<Skull className="h-4 w-4" />} onClick={kill}>
-              {L("Zabij proces Minecrafta", "Kill Minecraft")}
-            </Button>
-          ) : (
-            <Button variant="success" size="lg" loading={preparing} icon={<Play className="h-4 w-4 fill-current" />} onClick={launch} className="min-w-[150px]">
-              {preparing ? L("Przygotowuję…", "Preparing…") : L("GRAJ", "PLAY")}
-            </Button>
-          )}
-        </div>
-      </div>
-      <AnimatePresence>
-        {preparing && (
-          <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} className="relative overflow-hidden">
-            <div className="mt-4">
-              <div className="mb-1.5 flex justify-between text-xs">
-                <span className="truncate text-slate-300">{cs.stage || L("Startuję…", "Starting…")}</span>
-                {cs.total > 0 && (
-                  <span className="font-mono text-slate-400">
-                    {cs.done}/{cs.total}
-                  </span>
-                )}
-              </div>
-              <ProgressBar value={pct} />
-              <div className="mt-1.5 text-[10.5px] text-slate-500">
-                {L("Pierwsze odpalenie pobiera grę, Javę, mody, shadery i paczki tekstur (~700 MB) — kolejne startują w kilka sekund. FOV 85 i czułość 25% ustawimy za Ciebie.", "First launch downloads the game, Java, mods, shaders and texture packs (~700 MB) — later launches take seconds. FOV 85 and 25% sensitivity are preset for you.")}
-              </div>
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-      {cs.state === "idle" && cs.error && !busy && (
-        <div className="relative mt-3 rounded-lg border border-rose-400/30 bg-rose-400/10 px-3 py-2 text-xs text-rose-200">{cs.error}</div>
-      )}
-    </GlassCard>
-  );
-}
-
 export function ServerView() {
   const { active, statusOf } = useApp();
   if (!active) return null;
@@ -456,7 +312,6 @@ export function ServerView() {
   return (
     <motion.div variants={stagger} initial="hidden" animate="show" className={cx("grid grid-cols-12 gap-5")}>
       <Hero />
-      <PlayCard />
       <Telemetry />
       <Connection />
       <div className="col-span-12">

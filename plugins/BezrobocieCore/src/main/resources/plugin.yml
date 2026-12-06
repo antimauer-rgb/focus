@@ -11,45 +11,45 @@ libraries:
   - org.mindrot:jbcrypt:0.4
 
 commands:
-  register: { description: Rejestracja konta, usage: /register <hasło> <hasło>, aliases: [reg, zarejestruj] }
-  login: { description: Logowanie, usage: /login <hasło>, aliases: [l, zaloguj] }
-  changepassword: { description: Zmiana hasła, usage: /changepassword <stare> <nowe>, aliases: [changepass, zmienhaslo] }
-  premium: { description: Włącza automatyczne logowanie kontem premium, usage: /premium }
-  auth: { description: Administracja kontami, usage: /auth <info|unregister|changepass|forcelogin|unpremium|reload> ..., permission: bezrobocie.auth.admin }
-  spawn: { description: Teleport na spawn, usage: /spawn }
-  setspawn: { description: Ustawia spawn, usage: /setspawn, permission: bezrobocie.spawn.set }
-  warp: { description: Teleport na warp, usage: /warp [nazwa], aliases: [warps] }
-  setwarp: { description: Tworzy warp, usage: /setwarp <nazwa>, permission: bezrobocie.warp.set }
-  delwarp: { description: Usuwa warp, usage: /delwarp <nazwa>, permission: bezrobocie.warp.delete }
-  home: { description: Teleport do domu, usage: /home [nazwa], aliases: [dom, homes] }
-  sethome: { description: Ustawia dom, usage: /sethome [nazwa], aliases: [ustawdom] }
-  delhome: { description: Usuwa dom, usage: /delhome <nazwa>, aliases: [usundom] }
-  tpa: { description: Prośba o teleport, usage: /tpa <gracz> }
-  tpahere: { description: Prośba o teleport gracza do Ciebie, usage: /tpahere <gracz> }
-  tpaccept: { description: Akceptuje prośbę, usage: /tpaccept [gracz], aliases: [tpakceptuj] }
-  tpdeny: { description: Odrzuca prośbę, usage: /tpdeny [gracz], aliases: [tpodrzuc] }
-  msg: { description: Prywatna wiadomość, usage: /msg <gracz> <wiadomość>, aliases: [m, w, tell, whisper, pw] }
-  r: { description: Odpowiedź, usage: /r <wiadomość>, aliases: [reply, odp] }
-  ignore: { description: Ignorowanie gracza, usage: /ignore <gracz|list>, aliases: [ignoruj] }
-  socialspy: { description: Podgląd prywatnych wiadomości, usage: /socialspy, permission: bezrobocie.socialspy.use, aliases: [spy] }
-  crate: { description: Skrzynki, usage: /crate <give|set|remove|list|preview|claim> ..., aliases: [skrzynka, crates] }
-  wb: { description: Przenośny stół rzemieślniczy, usage: /wb, permission: bezrobocie.utility.wb, aliases: [workbench, craft] }
-  ec: { description: Enderchest, usage: /ec [gracz], permission: bezrobocie.utility.ec, aliases: [enderchest] }
-  trash: { description: Kosz, usage: /trash, permission: bezrobocie.utility.trash, aliases: [kosz, smietnik] }
-  hat: { description: Czapka z przedmiotu, usage: /hat, permission: bezrobocie.utility.hat, aliases: [czapka] }
-  gm: { description: Tryb gry, usage: /gm <0|1|2|3> [gracz], permission: bezrobocie.utility.gm, aliases: [gamemode] }
-  fly: { description: Latanie, usage: /fly [gracz], permission: bezrobocie.utility.fly }
-  heal: { description: Uleczenie, usage: /heal [gracz], permission: bezrobocie.utility.heal, aliases: [ulecz] }
-  feed: { description: Nakarmienie, usage: /feed [gracz], permission: bezrobocie.utility.feed, aliases: [nakarm] }
-  mute: { description: Wyciszenie gracza, usage: /mute <gracz> [czas] [powód], permission: bezrobocie.moderation.mute, aliases: [wycisz, tempmute] }
-  unmute: { description: Zdjęcie wyciszenia, usage: /unmute <gracz>, permission: bezrobocie.moderation.mute }
-  kick: { description: Wyrzucenie gracza, usage: /kick <gracz> [powód], permission: bezrobocie.moderation.kick, aliases: [wyrzuc] }
-  ban: { description: Ban gracza, usage: /ban <gracz> [czas] [powód], permission: bezrobocie.moderation.ban, aliases: [tempban, zbanuj] }
-  unban: { description: Odbanowanie gracza, usage: /unban <gracz>, permission: bezrobocie.moderation.ban, aliases: [pardon, odbanuj] }
-  rynek: { description: Rynek graczy, usage: /rynek [odbierz|moje], aliases: [market, ah] }
-  wystaw: { description: Wystawia przedmiot z ręki na rynek, usage: /wystaw <cena> <waluta>, aliases: [sell, sprzedaj] }
-  pomoc: { description: Pomoc serwera, usage: /pomoc [strona], aliases: [help, h, komendy] }
-  bezrobocie: { description: Administracja pluginem, usage: /bezrobocie reload, permission: bezrobocie.admin, aliases: [bcore] }
+  register: { description: "Rejestracja konta", usage: "/register <hasło> <hasło>", aliases: [reg, zarejestruj] }
+  login: { description: "Logowanie", usage: "/login <hasło>", aliases: [l, zaloguj] }
+  changepassword: { description: "Zmiana hasła", usage: "/changepassword <stare> <nowe>", aliases: [changepass, zmienhaslo] }
+  premium: { description: "Włącza automatyczne logowanie kontem premium", usage: "/premium" }
+  auth: { description: "Administracja kontami", usage: "/auth <info|unregister|changepass|forcelogin|unpremium|reload> ...", permission: "bezrobocie.auth.admin" }
+  spawn: { description: "Teleport na spawn", usage: "/spawn" }
+  setspawn: { description: "Ustawia spawn", usage: "/setspawn", permission: "bezrobocie.spawn.set" }
+  warp: { description: "Teleport na warp", usage: "/warp [nazwa]", aliases: [warps] }
+  setwarp: { description: "Tworzy warp", usage: "/setwarp <nazwa>", permission: "bezrobocie.warp.set" }
+  delwarp: { description: "Usuwa warp", usage: "/delwarp <nazwa>", permission: "bezrobocie.warp.delete" }
+  home: { description: "Teleport do domu", usage: "/home [nazwa]", aliases: [dom, homes] }
+  sethome: { description: "Ustawia dom", usage: "/sethome [nazwa]", aliases: [ustawdom] }
+  delhome: { description: "Usuwa dom", usage: "/delhome <nazwa>", aliases: [usundom] }
+  tpa: { description: "Prośba o teleport", usage: "/tpa <gracz>" }
+  tpahere: { description: "Prośba o teleport gracza do Ciebie", usage: "/tpahere <gracz>" }
+  tpaccept: { description: "Akceptuje prośbę", usage: "/tpaccept [gracz]", aliases: [tpakceptuj] }
+  tpdeny: { description: "Odrzuca prośbę", usage: "/tpdeny [gracz]", aliases: [tpodrzuc] }
+  msg: { description: "Prywatna wiadomość", usage: "/msg <gracz> <wiadomość>", aliases: [m, w, tell, whisper, pw] }
+  r: { description: "Odpowiedź", usage: "/r <wiadomość>", aliases: [reply, odp] }
+  ignore: { description: "Ignorowanie gracza", usage: "/ignore <gracz|list>", aliases: [ignoruj] }
+  socialspy: { description: "Podgląd prywatnych wiadomości", usage: "/socialspy", permission: "bezrobocie.socialspy.use", aliases: [spy] }
+  crate: { description: "Skrzynki", usage: "/crate <give|set|remove|list|preview|claim> ...", aliases: [skrzynka, crates] }
+  wb: { description: "Przenośny stół rzemieślniczy", usage: "/wb", permission: "bezrobocie.utility.wb", aliases: [workbench, craft] }
+  ec: { description: "Enderchest", usage: "/ec [gracz]", permission: "bezrobocie.utility.ec", aliases: [enderchest] }
+  trash: { description: "Kosz", usage: "/trash", permission: "bezrobocie.utility.trash", aliases: [kosz, smietnik] }
+  hat: { description: "Czapka z przedmiotu", usage: "/hat", permission: "bezrobocie.utility.hat", aliases: [czapka] }
+  gm: { description: "Tryb gry", usage: "/gm <0|1|2|3> [gracz]", permission: "bezrobocie.utility.gm", aliases: [gamemode] }
+  fly: { description: "Latanie", usage: "/fly [gracz]", permission: "bezrobocie.utility.fly" }
+  heal: { description: "Uleczenie", usage: "/heal [gracz]", permission: "bezrobocie.utility.heal", aliases: [ulecz] }
+  feed: { description: "Nakarmienie", usage: "/feed [gracz]", permission: "bezrobocie.utility.feed", aliases: [nakarm] }
+  mute: { description: "Wyciszenie gracza", usage: "/mute <gracz> [czas] [powód]", permission: "bezrobocie.moderation.mute", aliases: [wycisz, tempmute] }
+  unmute: { description: "Zdjęcie wyciszenia", usage: "/unmute <gracz>", permission: "bezrobocie.moderation.mute" }
+  kick: { description: "Wyrzucenie gracza", usage: "/kick <gracz> [powód]", permission: "bezrobocie.moderation.kick", aliases: [wyrzuc] }
+  ban: { description: "Ban gracza", usage: "/ban <gracz> [czas] [powód]", permission: "bezrobocie.moderation.ban", aliases: [tempban, zbanuj] }
+  unban: { description: "Odbanowanie gracza", usage: "/unban <gracz>", permission: "bezrobocie.moderation.ban", aliases: [pardon, odbanuj] }
+  rynek: { description: "Rynek graczy", usage: "/rynek [odbierz|moje]", aliases: [market, ah] }
+  wystaw: { description: "Wystawia przedmiot z ręki na rynek", usage: "/wystaw <cena> <waluta>", aliases: [sell, sprzedaj] }
+  pomoc: { description: "Pomoc serwera", usage: "/pomoc [strona]", aliases: [help, h, komendy] }
+  bezrobocie: { description: "Administracja pluginem", usage: "/bezrobocie reload", permission: "bezrobocie.admin", aliases: [bcore] }
 
 permissions:
   bezrobocie.admin:

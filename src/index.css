@@ -155,3 +155,9 @@ select option {
 .md-body code { background: rgba(255,255,255,.08); padding: 1px 5px; border-radius: 5px; font-family: "JetBrains Mono", monospace; font-size: .85em; }
 .md-body .md-pre { background: rgba(0,0,0,.4); padding: 10px; border-radius: 10px; overflow-x: auto; font-family: "JetBrains Mono", monospace; font-size: 12px; white-space: pre; }
 .md-body hr { border-color: rgba(255,255,255,.08); margin: 10px 0; }
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

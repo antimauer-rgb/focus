@@ -4,7 +4,7 @@ import { api, errMsg, type Profile, type Progress, type RemoteServer, type Serve
 import { L, setLang } from "./lib/i18n";
 import { configureSound, play } from "./hooks/useSound";
 
-export type Section = "servers" | "launcher";
+export type Section = "servers" | "launcher" | "music";
 export type View = "server" | "engines" | "custom" | "files" | "backups" | "sftp" | "schedules";
 
 export interface Toast {
@@ -48,7 +48,7 @@ interface Ctx {
 
 const defaultSettings: Settings = {
   javaPath: null, ramMb: 3072, aikarFlags: true, jvmArgs: "", autoEula: true, sounds: true, volume: 0.5, blur: 24, glow: true, minimizeToTray: false,
-  language: "pl", performanceMode: true, clientRamMb: 2048, perfAutoSet: true,
+  language: "pl", performanceMode: true, clientRamMb: 2048, perfAutoSet: true, curseforgeKey: "", spotifyClientId: "", spotifyHandoffMs: 3000,
 };
 
 const AppCtx = createContext<Ctx>(null!);
@@ -66,7 +66,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [totalRamMb, setTotalRam] = useState(8192);
   const [focusRoot, setFocusRoot] = useState("");
   const [view, setView] = useState<View>("server");
-  const [section, setSectionState] = useState<Section>(() => (localStorage.getItem("focus.section") === "launcher" ? "launcher" : "servers"));
+  const [section, setSectionState] = useState<Section>(() => {
+    const v = localStorage.getItem("focus.section");
+    return v === "launcher" || v === "music" ? v : "servers";
+  });
   const setSection = useCallback((s: Section) => {
     localStorage.setItem("focus.section", s);
     setSectionState(s);

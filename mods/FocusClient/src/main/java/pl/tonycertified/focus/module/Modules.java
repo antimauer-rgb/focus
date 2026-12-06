@@ -69,6 +69,14 @@ public final class Modules {
     public static final Module WEATHER = reg(new Module("weather", "weather", Category.VISUAL,
             t("Czysta pogoda", "Clear Weather"), "Clear Weather", "Ukrywa deszcz i burzę po Twojej stronie.", "Hides rain and thunder client-side.", false)).accent(0xFF7DD3FC);
 
+    public static final Module FOV = reg(new Module("fov", "compass", Category.VISUAL,
+            t("Zmiana FOV", "FOV Changer"), "FOV Changer", "Własne pole widzenia (także powyżej 110) i opcjonalnie bez efektu FOV przy sprincie.", "Custom field of view (beyond 110 too), optionally without the sprint FOV effect.", false)).accent(0xFF38BDF8);
+    public static final Setting.Slider FOV_VALUE = FOV.add(new Setting.Slider("fov", "FOV", 90, 30, 150, 1, "°"));
+    public static final Setting.Bool FOV_STATIC = FOV.add(new Setting.Bool("static", t("Stałe FOV (bez efektu sprintu/łuku)", "Static FOV (no sprint/bow effect)"), false));
+
+    public static final Module NO_BOB = reg(new Module("nobob", "speed", Category.VISUAL,
+            t("Bez bujania kamery", "No View Bobbing"), "No View Bobbing", "Kamera i ręka nie bujają się podczas chodzenia.", "Camera and hand don't bob while walking.", false)).accent(0xFF34D399);
+
     public static final Module NO_HURT_CAM = reg(new Module("nohurtcam", "nohurtcam", Category.VISUAL,
             "No Hurt Cam", "No Hurt Cam", "Kamera nie trzęsie się po otrzymaniu obrażeń.", "No camera shake when you take damage.", true)).accent(0xFFFB7185);
 
@@ -77,11 +85,11 @@ public final class Modules {
             "Toggle Sprint", "Toggle Sprint", "Zawsze sprintujesz, idąc do przodu.", "Always sprint while moving forward.", true)).accent(0xFF4ADE80);
     public static final Setting.Bool SPRINT_HUD = TOGGLE_SPRINT.add(new Setting.Bool("show", t("Pokaż status na HUD", "Show status on HUD"), false));
 
-    public static final Module NICK = reg(new Module("nick", "nick", Category.GAMEPLAY,
-            t("Zmiana nicku", "Nick Changer"), "Nick Changer", "Widzisz siebie pod innym nickiem (tab, nametag) — tylko u Ciebie.", "See yourself under another name (tab, nametag) — client-side.", false)).accent(0xFFC084FC);
-    public static final Setting.Text NICK_NAME = NICK.add(new Setting.Text("name", t("Nick", "Nick"), "FocusPlayer", 16));
-
     // ---------------- Client ----------------
+    public static final Module MUSIC = reg(new Module("music", "music", Category.CLIENT,
+            t("Muzyka (Spotify)", "Music (Spotify)"), "Music (Spotify)", "Odtwarzacz Spotify w grze — ta sama muzyka co w aplikacji Focus, nigdy dwie naraz.", "Spotify player in game — the same playback as the Focus app, never two at once.", true)).accent(0xFF1ED760);
+    public static final Setting.Bool MUSIC_HANDOFF = MUSIC.add(new Setting.Bool("handoff", t("Po minimalizacji gry oddaj muzykę do aplikacji (cofnij kilka sekund)", "On minimise, hand music back to the app (rewind a few seconds)"), true));
+
     public static final Module MENU = reg(new Module("menu", "menu", Category.CLIENT,
             t("Menu główne Focus", "Focus main menu"), "Focus main menu", "Animowane menu główne z logo Focus.", "Animated main menu with the Focus logo.", true)).accent(0xFFA855F7);
     public static final Setting.Choice MENU_LAYOUT = MENU.add(new Setting.Choice("layout", t("Układ przycisków", "Button layout"), 0, t("Środek", "Center"), t("Lewa kolumna", "Left column")));
@@ -93,7 +101,6 @@ public final class Modules {
 
     public static final Setting.Bool MENU_BTN_REALMS = MENU.add(new Setting.Bool("btn_realms", t("Przycisk Realms", "Realms button"), false));
     public static final Setting.Bool MENU_BTN_MODS = MENU.add(new Setting.Bool("btn_mods", t("Przycisk Mody Focus", "Focus Mods button"), true));
-    public static final Setting.Bool MENU_BTN_ACCOUNTS = MENU.add(new Setting.Bool("btn_accounts", t("Przycisk Konta", "Accounts button"), true));
     public static final Setting.Bool MENU_BTN_QUICK = MENU.add(new Setting.Bool("btn_quick", t("Przycisk szybkiego dołączenia", "Quick join button"), false));
     public static final Setting.Text MENU_QUICK_IP = MENU.add(new Setting.Text("quick_ip", t("Adres szybkiego dołączenia", "Quick join address"), "localhost", 64));
     public static final Setting.Slider MENU_BTN_WIDTH = MENU.add(new Setting.Slider("btn_width", t("Szerokość przycisków", "Button width"), 200, 140, 280, 10, "px"));

@@ -1,7 +1,8 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { L } from "../lib/i18n";
 import { motion } from "framer-motion";
-import { Copy, Gamepad2, Minus, Server, Square, Wifi, WifiOff, X } from "lucide-react";
+import { Copy, Expand, Gamepad2, Minus, Music2, Server, Shrink, Square, Wifi, WifiOff, X } from "lucide-react";
+import { DynamicIsland } from "../music/DynamicIsland";
 import { useEffect, useState } from "react";
 import logo from "../assets/logo-256.png";
 import { api } from "../lib/api";
@@ -10,9 +11,10 @@ import { useApp } from "../store";
 import { cx, spring } from "./ui";
 import { StatusDot, statusLabel } from "./StatusDot";
 
-function WinButton({ onClick, children, danger }: { onClick: () => void; children: React.ReactNode; danger?: boolean }) {
+function WinButton({ onClick, children, danger, title }: { onClick: () => void; children: React.ReactNode; danger?: boolean; title?: string }) {
   return (
     <motion.button
+      title={title}
       whileHover={{ scale: 1.08 }}
       whileTap={{ scale: 0.88 }}
       transition={spring}
@@ -33,6 +35,7 @@ function SectionSwitch() {
   const items = [
     { id: "servers" as const, label: L("Serwery", "Servers"), icon: <Server className="h-3.5 w-3.5" /> },
     { id: "launcher" as const, label: "Launcher", icon: <Gamepad2 className="h-3.5 w-3.5" /> },
+    { id: "music" as const, label: L("Muzyka", "Music"), icon: <Music2 className="h-3.5 w-3.5" /> },
   ];
   return (
     <div className="ml-3 flex items-center gap-1 rounded-xl border border-white/[0.08] bg-black/30 p-1">
@@ -65,18 +68,38 @@ function SectionSwitch() {
 export function TitleBar() {
   const { active, statusOf, statuses, profile, section } = useApp();
   const [maximized, setMaximized] = useState(false);
+  const [fullscreen, setFullscreen] = useState(false);
   const [online, setOnline] = useState(true);
   const win = getCurrentWindow();
 
   useEffect(() => {
     win.isMaximized().then(setMaximized).catch(() => {});
-    const un = win.onResized(() => win.isMaximized().then(setMaximized).catch(() => {}));
+    const un = win.onResized(() => {
+      win.isMaximized().then(setMaximized).catch(() => {});
+      win.isFullscreen().then(setFullscreen).catch(() => {});
+    });
+    // Esc leaves "max window" (borderless fullscreen over the taskbar).
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) {
+        win
+          .isFullscreen()
+          .then(async (f) => {
+            if (f) {
+              await win.setFullscreen(false);
+              setFullscreen(false);
+            }
+          })
+          .catch(() => {});
+      }
+    };
+    window.addEventListener("keydown", onKey);
     const poll = () => api.networkInfo().then((n) => setOnline(n.online)).catch(() => {});
     poll();
     const t = setInterval(poll, 20000);
     return () => {
       un.then((f) => f());
       clearInterval(t);
+      window.removeEventListener("keydown", onKey);
     };
   }, []);
 
@@ -90,7 +113,8 @@ export function TitleBar() {
         <span data-tauri-drag-region className="font-display text-[13px] font-semibold tracking-[0.3em] text-slate-300">FOCUS</span>
         {profile && <SectionSwitch />}
       </div>
-      <div data-tauri-drag-region className="flex flex-1 items-center justify-center gap-2">
+      <div data-tauri-drag-region className="flex flex-1 items-center justify-center gap-3">
+        {profile && <DynamicIsland />}
         {profile && active && section === "servers" && (
           <motion.div
             layout
@@ -116,6 +140,16 @@ export function TitleBar() {
       <div className="flex items-center gap-1">
         <WinButton onClick={() => win.minimize()}>
           <Minus className="h-4 w-4" />
+        </WinButton>
+        <WinButton
+          onClick={async () => {
+            const next = !fullscreen;
+            await win.setFullscreen(next).catch(() => {});
+            setFullscreen(next);
+          }}
+          title={fullscreen ? L("Wyjdź z pełnego ekranu (Esc)", "Exit full screen (Esc)") : L("Pełny ekran bez paska zadań (Esc wychodzi)", "Full screen over the taskbar (Esc exits)")}
+        >
+          {fullscreen ? <Shrink className="h-3.5 w-3.5" /> : <Expand className="h-3.5 w-3.5" />}
         </WinButton>
         <WinButton onClick={() => win.toggleMaximize()}>
           {maximized ? <Copy className="h-3.5 w-3.5 -scale-x-100" /> : <Square className="h-3.5 w-3.5" />}

@@ -37,6 +37,8 @@ russh-sftp = "4"
 base64 = "0.22"
 sha1 = "0.10"
 rand10 = { package = "rand", version = "0.10" }
+cpal = "0.15"
+rustfft = "6"
 
 [profile.release]
 codegen-units = 1

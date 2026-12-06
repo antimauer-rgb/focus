@@ -144,6 +144,17 @@ async fn route(app: &AppHandle, method: &str, path: &str, args: Value) -> Result
             upload_skin(app, &id, &path, slim).await?;
             Ok(json!({}))
         }
+        ("GET", "/v1/spotify") => crate::spotify::now_playing(app).await,
+        ("POST", p) if p.starts_with("/v1/spotify/") => {
+            let action = &p["/v1/spotify/".len()..];
+            let args = if action == "handoff" && args["backMs"].is_null() {
+                json!({ "backMs": state.settings().spotify_handoff_ms })
+            } else {
+                args
+            };
+            crate::spotify::control(app, action, &args).await?;
+            Ok(json!({}))
+        }
         _ => Err("not found".into()),
     }
 }

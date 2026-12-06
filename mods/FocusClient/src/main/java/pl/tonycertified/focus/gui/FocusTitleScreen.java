@@ -125,7 +125,6 @@ public class FocusTitleScreen extends Screen {
         }
         if (Modules.MENU_BTN_REALMS.on()) l.add(new Entry("realms", "realms", "Realms", () -> minecraft.setScreen(new RealmsMainScreen(this))));
         if (Modules.MENU_BTN_MODS.on()) l.add(new Entry("mods", "mods", t("Mody Focus", "Focus Mods"), () -> minecraft.setScreen(new FocusMenuScreen(this))));
-        if (Modules.MENU_BTN_ACCOUNTS.on()) l.add(new Entry("acc", "accounts", t("Konta i skin", "Accounts & skin"), () -> minecraft.setScreen(new AccountsScreen(this))));
         l.add(new Entry("opt", "options", t("Opcje", "Options"), () -> minecraft.setScreen(new OptionsScreen(this, minecraft.options))));
         l.add(new Entry("quit", "quit", t("Wyjdź z gry", "Quit game"), () -> minecraft.stop()));
         return l;
@@ -265,7 +264,6 @@ public class FocusTitleScreen extends Screen {
         Draw.round(g, 8, 8, uw, 18, 9, 0x70000000);
         Draw.icon(g, "accounts", 13, 12, 10, accent);
         Draw.text(g, user, 27, 13, 0xFFFFFFFF);
-        hits.add(8, 8, uw, 18, () -> minecraft.setScreen(new AccountsScreen(this)));
 
         if (Modules.MENU_CLOCK.on()) {
             String time = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm"));

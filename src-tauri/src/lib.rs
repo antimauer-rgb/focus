@@ -16,7 +16,10 @@ mod scheduler;
 mod server_process;
 mod sftp_client;
 mod sftp_server;
+mod spotify;
 mod tray;
+mod viz;
+mod worlds;
 
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -142,6 +145,12 @@ pub struct Settings {
     pub performance_mode: bool,
     pub client_ram_mb: u32,
     pub perf_auto_set: bool,
+    /// CurseForge API key (free, console.curseforge.com) — needed for the map browser.
+    pub curseforge_key: String,
+    /// Client ID of the user's own Spotify app (developer.spotify.com/dashboard).
+    pub spotify_client_id: String,
+    /// When the game window is minimised, rewind Spotify this many ms as control returns to the app.
+    pub spotify_handoff_ms: u32,
 }
 
 impl Default for Settings {
@@ -161,6 +170,9 @@ impl Default for Settings {
             performance_mode: false,
             client_ram_mb: 3072,
             perf_auto_set: false,
+            curseforge_key: String::new(),
+            spotify_client_id: String::new(),
+            spotify_handoff_ms: 3000,
         }
     }
 }
@@ -621,12 +633,16 @@ fn open_path(path: String) -> Result<(), String> {
 
 #[tauri::command(async)]
 fn open_url(url: String) -> Result<(), String> {
-    if !(url.starts_with("https://") || url.starts_with("http://")) {
+    open_url_external(&url)
+}
+
+pub fn open_url_external(url: &str) -> Result<(), String> {
+    if !(url.starts_with("https://") || url.starts_with("http://") || url == "spotify:" || url.starts_with("spotify:")) {
         return Err(tr("Nieprawidłowy adres URL", "Invalid URL"));
     }
     #[cfg(windows)]
     {
-        no_window_std(&mut std::process::Command::new("rundll32")).args(["url.dll,FileProtocolHandler", &url]).spawn().map_err(|e| e.to_string())?;
+        no_window_std(&mut std::process::Command::new("rundll32")).args(["url.dll,FileProtocolHandler", url]).spawn().map_err(|e| e.to_string())?;
     }
     Ok(())
 }
@@ -897,6 +913,17 @@ pub fn run() {
             client_api::account_skin_info,
             client_api::account_skin_upload,
             client_api::account_cape_set,
+            worlds::cf_worlds_search,
+            worlds::cf_world_files,
+            worlds::world_install,
+            spotify::spotify_status,
+            spotify::spotify_login,
+            spotify::spotify_logout,
+            spotify::spotify_call,
+            spotify::spotify_handoff,
+            spotify::lyrics_get,
+            viz::viz_start,
+            viz::viz_stop,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Focus");

@@ -5,7 +5,7 @@ use crate::{bin_dir, kill_tree, AppState, CREATE_NO_WINDOW};
 use serde::Serialize;
 use std::process::Stdio;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 
 const PLAYIT_URL: &str = "https://github.com/playit-cloud/playit-agent/releases/latest/download/playit-windows-x86_64-signed.exe";
 
@@ -25,7 +25,7 @@ fn exe_path() -> std::path::PathBuf {
     bin_dir().join("playit.exe")
 }
 
-fn strip_ansi(s: &str) -> String {
+pub fn strip_ansi(s: &str) -> String {
     let re = regex::Regex::new(r"\x1b\[[0-9;?]*[A-Za-z]").unwrap();
     re.replace_all(s, "").to_string()
 }
@@ -78,8 +78,9 @@ pub async fn playit_start(app: AppHandle) -> Result<PlayitState, String> {
         let claim_re = claim_re.clone();
         let addr_re = addr_re.clone();
         tauri::async_runtime::spawn(async move {
-            let mut lines = reader.lines();
-            while let Ok(Some(raw)) = lines.next_line().await {
+            let mut reader = reader;
+            let mut buf = Vec::new();
+            while let Some(raw) = crate::server_process::read_line_lossy(&mut reader, &mut buf).await {
                 let line = strip_ansi(&raw);
                 if line.trim().is_empty() {
                     continue;

@@ -12,6 +12,8 @@ import { Toasts } from "./components/Toasts";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LauncherShell } from "./launcher/LauncherShell";
 import { LaunchOverlay } from "./launcher/LaunchOverlay";
+import { MusicShell } from "./music/MusicShell";
+import { MusicProvider } from "./music/musicStore";
 import { Button, EmptyState } from "./components/ui";
 import { useBlurredImage } from "./hooks/useBlurredImage";
 import { L } from "./lib/i18n";
@@ -59,6 +61,13 @@ function Splash() {
 
 function MainShell() {
   const { view, active, setWizardOpen, perf, activeRemote, section } = useApp();
+  if (section === "music") {
+    return (
+      <ErrorBoundary resetKey="music">
+        <MusicShell />
+      </ErrorBoundary>
+    );
+  }
   if (section === "launcher") {
     return (
       <ErrorBoundary resetKey="launcher">
@@ -133,6 +142,7 @@ export default function App() {
           <div className="grid-bg absolute inset-0" />
         </div>
 
+        <MusicProvider>
         <div className="relative flex h-full flex-col">
           <TitleBar />
           {ready && (profile ? <MainShell key={profile.id} /> : <AccountSwitcher />)}
@@ -143,6 +153,7 @@ export default function App() {
           <div id="modal-root" className="pointer-events-none absolute inset-0 z-[70] [&>*]:pointer-events-auto" />
           <Toasts />
         </div>
+        </MusicProvider>
       </div>
     </div>
   );

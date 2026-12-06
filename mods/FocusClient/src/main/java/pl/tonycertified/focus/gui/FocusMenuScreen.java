@@ -113,7 +113,7 @@ public class FocusMenuScreen extends Screen {
             ;
         hits.add(x + 10, by, w - 20, 22, () -> minecraft.setScreen(new HudEditorScreen(this)));
         by += 26;
-        sideLink(g, x, by, w, "accounts", t("Konta i skin", "Accounts & skin"), mx, my, () -> minecraft.setScreen(new AccountsScreen(this)));
+        sideLink(g, x, by, w, "music", t("Muzyka (Spotify)", "Music (Spotify)"), mx, my, () -> minecraft.setScreen(new MusicScreen(this)));
         by += 20;
         sideLink(g, x, by, w, "options", t("Sterowanie", "Controls"), mx, my, () -> minecraft.setScreen(new KeyBindsScreen(this, minecraft.options)));
         by += 20;

@@ -4,5 +4,9 @@
   "key.focus.zoom": "Przybliżenie (zoom)",
   "key.focus.freelook": "Freelook (rozglądanie się)",
   "key.focus.hud": "Edytor HUD",
-  "key.focus.perspective": "Zmień perspektywę (Focus)"
+  "key.focus.perspective": "Zmień perspektywę (Focus)",
+  "key.focus.music": "Odtwarzacz muzyki (Spotify)",
+  "key.focus.music_toggle": "Muzyka: pauza / wznów",
+  "key.focus.music_next": "Muzyka: następny utwór",
+  "key.focus.music_prev": "Muzyka: poprzedni utwór"
 }

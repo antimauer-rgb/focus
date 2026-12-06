@@ -13,7 +13,7 @@ use std::process::Stdio;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::io::{AsyncBufReadExt, BufReader};
+use tokio::io::BufReader;
 
 const PERF_MODS: &[(&str, &str)] = &[("fabric-api", "Fabric API"), ("sodium", "Sodium"), ("iris", "Iris")];
 /// Shaderpacks (first one = enabled by default; lightest first for weak PCs).
@@ -850,8 +850,9 @@ async fn prepare_and_launch(app: AppHandle, inst: Instance, join: Option<String>
         let Some(stream) = stream else { continue };
         let (app, ready, running, file_log) = (app.clone(), ready.clone(), running.clone(), file_log.clone());
         tauri::async_runtime::spawn(async move {
-            let mut lines = BufReader::new(stream).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            let mut reader = BufReader::new(stream);
+            let mut buf = Vec::new();
+            while let Some(line) = crate::server_process::read_line_lossy(&mut reader, &mut buf).await {
                 if let Some(f) = file_log.lock().await.as_mut() {
                     use tokio::io::AsyncWriteExt;
                     let _ = f.write_all(format!("{line}\n").as_bytes()).await;

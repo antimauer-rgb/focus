@@ -30,7 +30,7 @@ public class FocusClient implements ClientModInitializer {
     public static final String ID = "focus";
     public static final Logger LOG = LoggerFactory.getLogger("Focus Client");
 
-    public static KeyMapping KEY_MENU, KEY_ZOOM, KEY_FREELOOK, KEY_HUD;
+    public static KeyMapping KEY_MENU, KEY_ZOOM, KEY_FREELOOK, KEY_HUD, KEY_MUSIC, KEY_MUSIC_TOGGLE, KEY_MUSIC_NEXT, KEY_MUSIC_PREV;
 
     @Override
     public void onInitializeClient() {
@@ -43,6 +43,10 @@ public class FocusClient implements ClientModInitializer {
         KEY_ZOOM = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.zoom", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_C, cat));
         KEY_FREELOOK = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.freelook", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_LEFT_ALT, cat));
         KEY_HUD = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.hud", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, cat));
+        KEY_MUSIC = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.music", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_M, cat));
+        KEY_MUSIC_TOGGLE = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.music_toggle", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_KP_5, cat));
+        KEY_MUSIC_NEXT = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.music_next", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_KP_6, cat));
+        KEY_MUSIC_PREV = KeyBindingHelper.registerKeyBinding(new KeyMapping("key.focus.music_prev", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_KP_4, cat));
 
         ClientTickEvents.END_CLIENT_TICK.register(FocusClient::tick);
         ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> Config.save());
@@ -71,6 +75,13 @@ public class FocusClient implements ClientModInitializer {
         while (KEY_HUD.consumeClick()) {
             if (mc.screen == null) mc.setScreen(new HudEditorScreen(null));
         }
+        while (KEY_MUSIC.consumeClick()) {
+            if (mc.screen == null) mc.setScreen(new pl.tonycertified.focus.gui.MusicScreen(null));
+        }
+        while (KEY_MUSIC_TOGGLE.consumeClick()) pl.tonycertified.focus.feature.Music.control("toggle");
+        while (KEY_MUSIC_NEXT.consumeClick()) pl.tonycertified.focus.feature.Music.control("next");
+        while (KEY_MUSIC_PREV.consumeClick()) pl.tonycertified.focus.feature.Music.control("previous");
+        pl.tonycertified.focus.feature.Music.tick(mc);
         Zoom.tick(KEY_ZOOM.isDown());
         Freelook.tick(KEY_FREELOOK.isDown());
         MotionBlur.tick();

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
-import { Check, ChevronLeft, ChevronRight, Download, ExternalLink, Heart, Image, Loader2, Package, Puzzle, Search, Sparkles, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, ExternalLink, Globe2, Heart, Image, Loader2, Package, Puzzle, Search, Sparkles, X } from "lucide-react";
+import { WorldsBrowser } from "./WorldsBrowser";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api, errMsg, type BrowseHit, type Instance, type MrCategory, type MrProject, type MrVersion } from "../../lib/api";
 import { fmtBytes } from "../../lib/format";
@@ -16,6 +17,7 @@ const TYPES = [
   { id: "modpack", label: () => L("Modpacki", "Modpacks"), icon: <Package className="h-4 w-4" /> },
   { id: "resourcepack", label: () => L("Paczki tekstur", "Resource packs"), icon: <Image className="h-4 w-4" /> },
   { id: "shader", label: () => L("Shadery", "Shaders"), icon: <Sparkles className="h-4 w-4" /> },
+  { id: "world", label: () => L("Światy / mapy", "Worlds / maps"), icon: <Globe2 className="h-4 w-4" /> },
 ];
 const SORTS = [
   { id: "relevance", label: () => L("Trafność", "Relevance") },
@@ -281,6 +283,7 @@ export function BrowsePage({ inst }: { inst: Instance }) {
     setOffset(0);
   }, [debounced, type, version, cats, sort]);
   useEffect(() => {
+    if (type === "world") return;
     let alive = true;
     setHits(null);
     api
@@ -353,7 +356,7 @@ export function BrowsePage({ inst }: { inst: Instance }) {
         ))}
       </div>
 
-      <div className="min-w-0 flex-1 space-y-3">
+      {type === "world" ? <WorldsBrowser inst={inst} version={version} /> : <div className="min-w-0 flex-1 space-y-3">
         <div className="flex gap-2">
           <div className="flex h-10 flex-1 items-center gap-2 rounded-xl border border-white/[0.08] bg-black/30 px-3 focus-within:border-neon-purple/50">
             <Search className="h-4 w-4 text-slate-500" />
@@ -404,7 +407,7 @@ export function BrowsePage({ inst }: { inst: Instance }) {
             <Button size="sm" disabled={offset + 24 >= total} onClick={() => setOffset(offset + 24)}>{L("Dalej", "Next")} <ChevronRight className="h-4 w-4" /></Button>
           </div>
         )}
-      </div>
+      </div>}
       <ProjectModal hit={open} inst={inst} onClose={() => setOpen(null)} installed={!!open && installedIds.has(open.projectId)} onInstalled={refreshInstalled} />
     </div>
   );

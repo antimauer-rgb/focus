@@ -29,6 +29,9 @@ export interface Settings {
   performanceMode: boolean;
   clientRamMb: number;
   perfAutoSet: boolean;
+  curseforgeKey: string;
+  spotifyClientId: string;
+  spotifyHandoffMs: number;
 }
 
 export interface ServerMeta {
@@ -409,6 +412,60 @@ export const api = {
   listSchedules: (server: string) => invoke<ScheduleRule[]>("list_schedules", { server }),
   saveSchedule: (rule: ScheduleRule) => invoke<ScheduleRule>("save_schedule", { rule }),
   deleteSchedule: (id: string) => invoke<void>("delete_schedule", { id }),
+};
+
+export interface CfWorld {
+  id: number;
+  name: string;
+  summary: string;
+  author: string;
+  downloads: number;
+  logo: string | null;
+  screenshot: string | null;
+  url: string | null;
+  versions: string[];
+  updated: string;
+}
+export interface CfWorldFile {
+  id: number;
+  name: string;
+  fileName: string;
+  downloadUrl: string | null;
+  versions: string[];
+  date: string;
+  size: number;
+}
+export interface SpotifyStatus {
+  configured: boolean;
+  loggedIn: boolean;
+  redirectUri: string;
+}
+export interface Lyrics {
+  source: string;
+  synced: { t: number; text: string }[];
+  plain: string | null;
+  instrumental: boolean;
+  url: string | null;
+}
+
+export const worldsApi = {
+  search: (a: { query: string; gameVersion?: string | null; sort?: string; offset?: number }) =>
+    invoke<{ hits: CfWorld[]; total: number }>("cf_worlds_search", { gameVersion: null, sort: null, offset: 0, ...a }),
+  files: (id: number) => invoke<CfWorldFile[]>("cf_world_files", { id }),
+  install: (url: string, fileName: string, title: string, target: "instance" | "server", targetId: string) =>
+    invoke<string>("world_install", { url, fileName, title, target, targetId }),
+};
+
+export const spotifyApi = {
+  status: () => invoke<SpotifyStatus>("spotify_status"),
+  login: () => invoke<void>("spotify_login"),
+  logout: () => invoke<void>("spotify_logout"),
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  call: <T = any>(method: "GET" | "PUT" | "POST" | "DELETE", path: string, body?: unknown) => invoke<T>("spotify_call", { method, path, body: body ?? null }),
+  handoff: (backMs: number) => invoke<void>("spotify_handoff", { backMs }),
+  lyrics: (artist: string, title: string, album: string, durationMs: number) => invoke<Lyrics | null>("lyrics_get", { artist, title, album, durationMs }),
+  vizStart: () => invoke<void>("viz_start"),
+  vizStop: () => invoke<void>("viz_stop"),
 };
 
 export const errMsg = (e: unknown) => (typeof e === "string" ? e : e instanceof Error ? e.message : JSON.stringify(e));

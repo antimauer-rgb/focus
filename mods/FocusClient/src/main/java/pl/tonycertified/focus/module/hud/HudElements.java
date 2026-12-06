@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import pl.tonycertified.focus.module.HudModule;
 import pl.tonycertified.focus.module.Modules;
+import pl.tonycertified.focus.feature.Music;
 import pl.tonycertified.focus.module.Setting;
 import pl.tonycertified.focus.render.Draw;
 import pl.tonycertified.focus.util.Lang;
@@ -29,6 +30,7 @@ public final class HudElements {
     public static KeystrokesHud KEYSTROKES;
     public static ArmorHud ARMOR;
     public static PotionsHud POTIONS;
+    public static MusicHud MUSIC;
 
     private static String t(String pl, String en) { return Lang.t(pl, en); }
     private static Minecraft mc() { return Minecraft.getInstance(); }
@@ -44,6 +46,7 @@ public final class HudElements {
         KEYSTROKES = (KeystrokesHud) Modules.hud(new KeystrokesHud());
         ARMOR = (ArmorHud) Modules.hud(new ArmorHud());
         POTIONS = (PotionsHud) Modules.hud(new PotionsHud());
+        MUSIC = (MusicHud) Modules.hud(new MusicHud());
         CLOCK = (TextHud) Modules.hud(new TextHud("clock", "clock", t("Zegar", "Clock"), "Clock", "Aktualna godzina.", "Current time.", false, 0.90, 0.01,
                 () -> LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm")), () -> "21:37"));
         SERVER = (TextHud) Modules.hud(new TextHud("server", "server", t("Adres serwera", "Server address"), "Server address", "IP serwera, na którym grasz.", "The server you are playing on.", false, 0.40, 0.01,
@@ -91,6 +94,47 @@ public final class HudElements {
 
     static void panel(HudModule m, GuiGraphics g, int w, int h) {
         if (m.background.on()) Draw.round(g, 0, 0, w, h, 3, 0x70000000);
+    }
+
+    /** Now playing (Spotify via the Focus launcher). */
+    public static class MusicHud extends HudModule {
+        public final Setting.Bool cover;
+
+        public MusicHud() {
+            super("music_hud", "music", t("Teraz gra (Spotify)", "Now playing (Spotify)"), "Now playing", "Okładka, tytuł i postęp utworu ze Spotify.", "Cover, title and progress of the Spotify track.", true, 0.005, 0.30);
+            cover = add(new Setting.Bool("cover", t("Okładka", "Cover"), true));
+            accent(0xFF1ED760);
+        }
+
+        @Override
+        public void draw(GuiGraphics g, boolean editor) {
+            boolean live = Modules.MUSIC.enabled && Music.loggedIn && Music.active;
+            String title = live ? Music.title : "Bubbletea";
+            String artist = live ? Music.artist : "Quebonafide";
+            if (!live && !editor) { w = 0; h = 0; return; }
+            int cs = cover.on() ? 28 : 0;
+            int tw = Math.max(Draw.width(title), Draw.width(artist));
+            tw = Math.min(140, Math.max(70, tw));
+            w = cs + (cs > 0 ? 6 : 0) + tw + (background.on() ? 10 : 0);
+            h = 36;
+            panel(this, g, w, h);
+            int ox = background.on() ? 4 : 0;
+            if (cs > 0) {
+                if (live && Music.hasCover) Draw.image(g, Music.COVER, ox, 4, cs, cs, 0xFFFFFFFF);
+                else { Draw.round(g, ox, 4, cs, cs, 3, 0xFF1A1530); Draw.icon(g, "music", ox + 8, 12, 12, 0xFF1ED760); }
+            }
+            int tx = ox + cs + (cs > 0 ? 6 : 0);
+            Draw.textShadow(g, Draw.ellipsize(title, tw), tx, 6, textColor.argb());
+            Draw.textShadow(g, Draw.ellipsize(artist, tw), tx, 17, 0xFFA3A3A3);
+            long p = live ? Music.progressNow() : 60_000, d = live ? Music.duration : 180_000;
+            int bw = tw - 18;
+            g.fill(tx, 29, tx + bw, 30, 0x50FFFFFF);
+            g.fill(tx, 29, tx + (int) (bw * Math.min(1.0, (double) p / Math.max(1, d))), 30, 0xFF1ED760);
+            for (int i = 0; i < 4; i++) {
+                int bh = Math.max(1, Math.round(Music.bar(i) * 8));
+                g.fill(tx + tw - 14 + i * 4, 31 - bh, tx + tw - 12 + i * 4, 31, 0xFF1ED760);
+            }
+        }
     }
 
     /** Single-line text element. */

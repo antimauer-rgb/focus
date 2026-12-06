@@ -13,6 +13,21 @@ use std::sync::Arc;
 
 const LOG_CAP: usize = 1000;
 
+/// Reads one line, tolerating non-UTF-8 bytes (Windows code pages, plugin colour codes).
+/// `lines().next_line()` errors on invalid UTF-8, which silently killed the log reader.
+pub async fn read_line_lossy<R: tokio::io::AsyncBufRead + Unpin>(r: &mut R, buf: &mut Vec<u8>) -> Option<String> {
+    buf.clear();
+    match r.read_until(b'\n', buf).await {
+        Ok(0) | Err(_) => None,
+        Ok(_) => {
+            while matches!(buf.last(), Some(b'\n') | Some(b'\r')) {
+                buf.pop();
+            }
+            Some(String::from_utf8_lossy(buf).into_owned())
+        }
+    }
+}
+
 pub const AIKAR_FLAGS: &[&str] = &[
     "-XX:+UseG1GC",
     "-XX:+ParallelRefProcEnabled",
@@ -172,6 +187,8 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
     }
     args.extend(settings.jvm_args.split_whitespace().map(|s| s.to_string()));
     args.push("-Dfile.encoding=UTF-8".into());
+    args.push("-Dstdout.encoding=UTF-8".into());
+    args.push("-Dstderr.encoding=UTF-8".into());
     args.push("-jar".into());
     args.push(meta.jar.clone());
     args.push("nogui".into());
@@ -203,8 +220,10 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
         let app = app.clone();
         let name = name.to_string();
         tauri::async_runtime::spawn(async move {
-            let mut lines = BufReader::new(stdout).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            let mut reader = BufReader::new(stdout);
+            let mut buf = Vec::new();
+            while let Some(raw) = read_line_lossy(&mut reader, &mut buf).await {
+                let line = crate::playit::strip_ansi(&raw);
                 if line.contains("Done (") && line.contains(")!") && status_of(&app, &name) == "STARTING" {
                     set_status(&app, &name, "ONLINE");
                 }
@@ -223,9 +242,32 @@ pub async fn start(app: &AppHandle, name: &str) -> Result<(), String> {
         let app = app.clone();
         let name = name.to_string();
         tauri::async_runtime::spawn(async move {
-            let mut lines = BufReader::new(stderr).lines();
-            while let Ok(Some(line)) = lines.next_line().await {
+            let mut reader = BufReader::new(stderr);
+            let mut buf = Vec::new();
+            while let Some(raw) = read_line_lossy(&mut reader, &mut buf).await {
+                let line = crate::playit::strip_ansi(&raw);
                 push_log(&app, &name, line, "stderr");
+            }
+        });
+    }
+    // Fallback readiness probe: if the "Done (" line is missed (custom log format, plugins
+    // rewriting output…), flip to ONLINE as soon as the game port accepts connections.
+    {
+        let app = app.clone();
+        let name = name.to_string();
+        let port = meta.port;
+        tauri::async_runtime::spawn(async move {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            loop {
+                if status_of(&app, &name) != "STARTING" {
+                    break;
+                }
+                let ok = tokio::time::timeout(Duration::from_secs(2), tokio::net::TcpStream::connect(("127.0.0.1", port))).await.map(|r| r.is_ok()).unwrap_or(false);
+                if ok && status_of(&app, &name) == "STARTING" {
+                    set_status(&app, &name, "ONLINE");
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(3)).await;
             }
         });
     }

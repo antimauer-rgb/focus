@@ -36,12 +36,16 @@ export function SettingsDrawer() {
   const [javas, setJavas] = useState<JavaInstall[]>([]);
   const [scanning, setScanning] = useState(false);
   const [jvm, setJvm] = useState(settings.jvmArgs);
+  const [cfKey, setCfKey] = useState(settings.curseforgeKey);
+  const [spId, setSpId] = useState(settings.spotifyClientId);
   const fileRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (!drawerOpen) return;
     setName(profile?.username ?? "");
     setJvm(settings.jvmArgs);
+    setCfKey(settings.curseforgeKey);
+    setSpId(settings.spotifyClientId);
     if (javas.length === 0) scan();
   }, [drawerOpen]);
 
@@ -127,7 +131,7 @@ export function SettingsDrawer() {
       {drawerOpen && (
         <>
           <motion.div
-            className="absolute inset-0 z-40 bg-black/50 backdrop-blur-sm"
+            className="absolute inset-0 z-40 bg-black/60 backdrop-blur-sm"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
@@ -138,7 +142,7 @@ export function SettingsDrawer() {
             animate={{ x: 0 }}
             exit={{ x: "-104%" }}
             transition={spring}
-            className="absolute bottom-0 left-0 top-11 z-50 flex w-[460px] flex-col rounded-r-3xl border-r border-white/10 bg-obsidian-900/92 shadow-[30px_0_80px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl"
+            className="absolute bottom-0 left-0 top-11 z-50 flex w-[460px] flex-col rounded-r-3xl border-r border-white/10 bg-obsidian-900/95 shadow-[30px_0_80px_-20px_rgba(0,0,0,.9)] backdrop-blur-2xl"
           >
             <div className="flex items-center justify-between border-b border-white/[0.06] px-6 py-4">
               <div>
@@ -341,6 +345,25 @@ export function SettingsDrawer() {
                 <Row title={L("Auto-akceptacja EULA", "Auto-accept EULA")} desc={L("Wpisuje eula=true dla nowych serwerów (aka.ms/MinecraftEULA)", "Writes eula=true for new servers (aka.ms/MinecraftEULA)")}>
                   <Toggle checked={settings.autoEula} onChange={(v) => updateSettings({ autoEula: v })} />
                 </Row>
+              </Section>
+
+              {/* Integrations */}
+              <Section title={L("Integracje", "Integrations")}>
+                <div className="py-3">
+                  <Label hint={<button className="text-neon-cyan hover:underline" onClick={() => api.openUrl("https://console.curseforge.com/")}>console.curseforge.com ↗</button>}>
+                    {L("Klucz API CurseForge (mapy)", "CurseForge API key (maps)")}
+                  </Label>
+                  <Input type="password" className="font-mono text-xs" placeholder="$2a$10$…" value={cfKey} onChange={(e) => setCfKey(e.target.value)} onBlur={() => cfKey.trim() !== settings.curseforgeKey && updateSettings({ curseforgeKey: cfKey.trim() })} />
+                  <p className="mt-1 text-[11px] text-slate-500">{L("Darmowy — potrzebny do wyszukiwarki światów w Launcherze.", "Free — needed for the map browser in the Launcher.")}</p>
+                </div>
+                <div className="py-3">
+                  <Label hint={<button className="text-neon-cyan hover:underline" onClick={() => api.openUrl("https://developer.spotify.com/dashboard")}>Spotify Dashboard ↗</button>}>Spotify Client ID</Label>
+                  <Input className="font-mono text-xs" placeholder="32 znaki" value={spId} onChange={(e) => setSpId(e.target.value)} onBlur={() => spId.trim() !== settings.spotifyClientId && updateSettings({ spotifyClientId: spId.trim() })} />
+                </div>
+                <div className="py-3">
+                  <Label hint={`${(settings.spotifyHandoffMs / 1000).toFixed(0)} s`}>{L("Cofnij muzykę po wyjściu z gry", "Rewind music when leaving the game")}</Label>
+                  <Slider accent="cyan" min={0} max={10} value={Math.round(settings.spotifyHandoffMs / 1000)} onChange={(v) => updateSettings({ spotifyHandoffMs: v * 1000 })} />
+                </div>
               </Section>
 
               {/* App */}
