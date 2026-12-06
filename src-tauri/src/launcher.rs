@@ -600,7 +600,7 @@ async fn prepare_and_launch(app: AppHandle, inst: Instance, join: Option<String>
             match r {
                 Ok(file) => {
                     // Remove outdated copies of this managed mod.
-                    let prefix = match *slug {
+                    let prefix = match slug {
                         "sodium" => "sodium-",
                         "iris" => "iris-",
                         _ => "fabric-api-",
